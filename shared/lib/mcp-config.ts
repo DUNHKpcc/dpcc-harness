@@ -27,8 +27,14 @@ export interface NormalizeMcpStdioOptions {
   platform?: string;
 }
 
+interface ProcessPlatformHost {
+  process?: {
+    platform?: string;
+  };
+}
+
 function currentPlatform(): string | undefined {
-  return typeof process !== "undefined" ? process.platform : undefined;
+  return (globalThis as ProcessPlatformHost).process?.platform;
 }
 
 function commandBasename(command: string | undefined): string {

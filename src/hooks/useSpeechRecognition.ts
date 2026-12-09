@@ -46,8 +46,25 @@ interface UseSpeechRecognitionReturn {
 
 // ── Module-level Whisper pipeline cache (persists across re-mounts) ──
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- Transformers.js pipeline type is complex and version-dependent
-let whisperPipeline: any = null;
+interface WhisperTranscriptionResult {
+  text?: string;
+}
+
+type WhisperPipeline = (
+  audio: Float32Array,
+) => Promise<WhisperTranscriptionResult | WhisperTranscriptionResult[]>;
+
+type WhisperPipelineFactory = (
+  task: "automatic-speech-recognition",
+  model: string,
+  options: {
+    dtype: string;
+    device: string;
+    progress_callback: (progress: { status: string; progress?: number }) => void;
+  },
+) => Promise<WhisperPipeline>;
+
+let whisperPipeline: WhisperPipeline | null = null;
 let whisperLoadingPromise: Promise<void> | null = null;
 
 // ── Audio helpers ──
@@ -124,8 +141,9 @@ export function useSpeechRecognition({
 
     whisperLoadingPromise = (async () => {
       try {
-        const { pipeline } = await import("@huggingface/transformers");
-        whisperPipeline = await pipeline(
+        const transformersModule = await import("@huggingface/transformers");
+        const createPipeline = transformersModule.pipeline as unknown as WhisperPipelineFactory;
+        whisperPipeline = await createPipeline(
           "automatic-speech-recognition",
           "onnx-community/whisper-tiny.en",
           {
@@ -198,8 +216,13 @@ export function useSpeechRecognition({
           const blob = new Blob(chunks, { type: recorder.mimeType });
           const audioData = await blobToFloat32Audio(blob);
           // Run Whisper inference
-          const result = await whisperPipeline(audioData);
-          const text = (result?.text ?? "").trim();
+          const pipeline = whisperPipeline;
+          if (!pipeline) {
+            throw new Error("Whisper speech model is not loaded");
+          }
+          const result = await pipeline(audioData);
+          const rawText = Array.isArray(result) ? (result[0]?.text ?? "") : (result?.text ?? "");
+          const text = rawText.trim();
           if (text) {
             onResultRef.current?.(text);
           }

@@ -99,6 +99,7 @@ required_files=(
   ".agents/skills/harnss-agent-workflow/scripts/start.sh"
   ".serena/project.yml"
   ".semgrep.yml"
+  "scripts/test-semgrep-rules.mjs"
   "scripts/agent-workflow/doctor.sh"
   "scripts/agent-workflow/start.sh"
   "scripts/agent-workflow/hook.sh"

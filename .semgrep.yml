@@ -1,7 +1,12 @@
 rules:
+  # ── Electron Security ──
+
   - id: harnss-electron-node-integration-enabled
-    message: Avoid enabling nodeIntegration in Electron webPreferences unless the window is intentionally privileged and isolated.
-    severity: WARNING
+    message: >-
+      Avoid enabling nodeIntegration in Electron webPreferences unless the window is intentionally
+      privileged and isolated. Keep contextIsolation enabled and expose narrow IPC APIs via
+      electron/src/preload.ts.
+    severity: ERROR
     languages:
       - typescript
       - javascript
@@ -10,11 +15,218 @@ rules:
           webPreferences: { ..., nodeIntegration: true, ... }
 
   - id: harnss-shell-open-external-unvalidated
-    message: Validate or constrain URLs before passing user-controlled values to shell.openExternal.
-    severity: WARNING
+    message: >-
+      Validate or constrain URLs (allowlist http/https or explicit safe schemes) before passing
+      user-controlled values to shell.openExternal.
+    severity: ERROR
     languages:
       - typescript
       - javascript
     patterns:
       - pattern: shell.openExternal($URL)
       - pattern-not: shell.openExternal("...")
+
+  # ── Cross-Process Boundary Isolation ──
+
+  - id: harnss-renderer-no-electron-or-node-imports
+    message: >-
+      Renderer code under src/ must not import Electron, main-process files, or Node.js modules.
+      Define shared contracts in shared/, implement the handler in electron/src/ipc/, and expose
+      it through electron/src/preload.ts and src/types/window.d.ts.
+    severity: ERROR
+    languages:
+      - typescript
+      - javascript
+    paths:
+      include:
+        - /src/
+      exclude:
+        - /src/**/*.test.*
+        - /src/**/__tests__/**
+        - /src/test-setup.ts
+    pattern-regex: >-
+      (?m)^\s*(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["'](?:electron(?:/[^"']*)?|(?:\.\./)+electron(?:/[^"']*)?|node:[^"']+|(?:fs|child_process|path|os|crypto|net|http|https|node-pty|worker_threads|cluster|dgram|tls|dns|stream|zlib|util|vm|module|inspector)(?:/[^"']*)?)["']
+
+  - id: harnss-shared-no-runtime-imports
+    message: >-
+      Code under shared/ must stay runtime-agnostic (no Electron, Node.js, React, or process-specific
+      imports). Keep shared/ to pure TypeScript types, Zod schemas, and environment-neutral utilities.
+    severity: ERROR
+    languages:
+      - typescript
+      - javascript
+    paths:
+      include:
+        - /shared/
+      exclude:
+        - /shared/**/*.test.*
+        - /shared/**/__tests__/**
+    pattern-regex: >-
+      (?m)^\s*(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["'](?:electron(?:/[^"']*)?|react(?:/[^"']*)?|react-dom(?:/[^"']*)?|@/(?:[^"']*)|(?:\.\./)+(?:electron|src)(?:/[^"']*)?|node:[^"']+|(?:fs|child_process|path|os|crypto|net|http|https|node-pty)(?:/[^"']*)?)["']
+
+  - id: harnss-electron-no-renderer-imports
+    message: >-
+      Main-process code under electron/src/ must not import renderer (src/) or React modules.
+      Extract shared types or pure helpers into shared/ and import via @shared/*.
+    severity: ERROR
+    languages:
+      - typescript
+      - javascript
+    paths:
+      include:
+        - /electron/src/
+      exclude:
+        - /electron/src/**/*.test.*
+        - /electron/src/**/__tests__/**
+    pattern-regex: >-
+      (?m)^\s*(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["'](?:react(?:/[^"']*)?|react-dom(?:/[^"']*)?|@/(?:[^"']*)|(?:\.\./)+src(?:/[^"']*)?)["']
+
+  # ── Pi-First & Credential Red Lines ──
+
+  - id: harnss-no-system-path-pi-spawn
+    message: >-
+      Built-in Pi must launch through the pinned bundled offline runtime
+      (electron/src/lib/bundled-pi-runtime.ts and electron/src/lib/pi-acp-config.ts).
+      Never spawn system PATH 'pi', 'pi-acp', or 'npx' directly.
+    severity: ERROR
+    languages:
+      - typescript
+      - javascript
+    paths:
+      include:
+        - /electron/src/
+        - /src/
+        - /shared/
+      exclude:
+        - "**/*.test.*"
+        - "**/__tests__/**"
+    patterns:
+      - pattern-either:
+          - pattern: spawn($CMD, ...)
+          - pattern: execFile($CMD, ...)
+          - pattern: execFileSync($CMD, ...)
+          - pattern: execSync($CMD, ...)
+      - metavariable-regex:
+          metavariable: $CMD
+          regex: >-
+            ^["'`](?:pi|pi\.cmd|pi-acp|pi-acp\.cmd|npx|npx\.cmd)(?:\s.*)?["'`]$
+
+  - id: harnss-no-retired-live-runtime-imports
+    message: >-
+      Harnss is Pi-first. Do not reintroduce retired Claude SDK, Claude Code, or Codex live
+      runtime packages. Build live Agent capabilities on the bundled ACP/Pi path instead.
+    severity: ERROR
+    languages:
+      - typescript
+      - javascript
+    paths:
+      include:
+        - /electron/src/
+        - /src/
+        - /shared/
+      exclude:
+        - "**/*.test.*"
+        - "**/__tests__/**"
+    pattern-regex: >-
+      (?m)^\s*(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["'](?:@anthropic-ai/claude-agent-sdk|@anthropic-ai/claude-code|@openai/codex-sdk|codex-app-server)(?:/[^"']*)?["']
+
+  - id: harnss-no-credentials-in-localstorage
+    message: >-
+      Never persist DPCC credentials, API keys, or auth tokens in renderer localStorage.
+      Store sensitive credentials in main-process OS secure storage
+      (electron/src/lib/account-credential-store.ts or encrypted JsonFileStore) and expose
+      only credential-free status over IPC.
+    severity: ERROR
+    languages:
+      - typescript
+      - javascript
+    paths:
+      include:
+        - /src/
+      exclude:
+        - /src/**/*.test.*
+        - /src/**/__tests__/**
+    patterns:
+      - pattern-either:
+          - pattern: localStorage.setItem($KEY, ...)
+          - pattern: window.localStorage.setItem($KEY, ...)
+      - metavariable-regex:
+          metavariable: $KEY
+          regex: >-
+            (?i).*(?:token|secret|password|passwd|apikey|api[_-]key|credential|auth[_-]key|bearer|private[_-]key|device[_-]secret).*
+
+  # ── Type, Error & Rendering Escape Hatches ──
+
+  - id: harnss-no-explicit-any
+    message: >-
+      Avoid 'any' in production code. Use 'unknown' with type guards, discriminated unions, or
+      explicit interfaces in shared/types/ instead of 'as any' or ': any'.
+    severity: ERROR
+    languages:
+      - typescript
+    paths:
+      include:
+        - /electron/src/
+        - /src/
+        - /shared/
+      exclude:
+        - "**/*.test.*"
+        - "**/__tests__/**"
+        - /src/components/ui/**
+    patterns:
+      - pattern-either:
+          - pattern: $X as any
+          - pattern-regex: >-
+              (?m)^(?![ \t]*(?://|\*)).*(?::\s*any\b|\bany\[\]|<\s*any\s*>)
+
+  - id: harnss-no-ts-ignore
+    message: >-
+      Do not suppress TypeScript compiler checks with @ts-ignore, @ts-expect-error, or @ts-nocheck
+      in production code. Fix the underlying type contract in shared/ or narrow safely with guards.
+    severity: ERROR
+    languages:
+      - typescript
+    paths:
+      include:
+        - /electron/src/
+        - /src/
+        - /shared/
+      exclude:
+        - "**/*.test.*"
+        - "**/__tests__/**"
+    pattern-regex: "@ts-(?:ignore|expect-error|nocheck)"
+
+  - id: harnss-no-empty-catch
+    message: >-
+      Do not swallow exceptions with a silent empty catch block. Call reportError(label, err) for
+      actionable failures, or add an explicit inline comment explaining why the error is benign
+      (e.g. /* already dead */).
+    severity: ERROR
+    languages:
+      - typescript
+      - javascript
+    paths:
+      include:
+        - /electron/src/
+        - /src/
+        - /shared/
+      exclude:
+        - "**/*.test.*"
+        - "**/__tests__/**"
+    pattern-regex: '\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}'
+
+  - id: harnss-no-content-visibility-auto
+    message: >-
+      Do not use 'content-visibility: auto' on chat or long lists; it keeps React trees mounted
+      and causes scroll/paint regressions. Follow the progressive hydration pattern in ChatView.tsx.
+    severity: ERROR
+    languages:
+      - typescript
+      - javascript
+    paths:
+      include:
+        - /src/
+      exclude:
+        - /src/**/*.test.*
+        - /src/**/__tests__/**
+    pattern-regex: 'content-?[Vv]isibility\s*[:=]\s*["'']?auto["'']?'

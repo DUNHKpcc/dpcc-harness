@@ -120,16 +120,16 @@ Serena or code-review-graph query occurred.
 
 ## Fail-closed Gates
 
-    pnpm workflow:review -- --fast
-    pnpm workflow:review -- --full
+    pnpm verify:fast           # alias for pnpm workflow:review -- --fast
+    pnpm verify                # alias for pnpm workflow:review -- --full
 
 Fast mode runs:
 
-- workflow self-tests
+- workflow self-tests (including `pnpm semgrep:test` positive/negative rule fixtures)
 - Pi reference contract and 30-scenario benchmark
-- unit tests
-- typecheck
-- Semgrep
+- unit and contract tests (electron, src, and shared Zod/IPC parity)
+- isolated process typecheck (`shared`, `renderer`, full, and `electron` tsconfigs)
+- Semgrep architecture and security rules (`.semgrep.yml`)
 - git diff --check
 
 Full mode additionally runs:
@@ -191,6 +191,9 @@ treat a historical handoff or aggregated log as current state.
 - pnpm workflow:check-pi-reference
 - pnpm workflow:verify-pi-upstream
 - pnpm workflow:benchmark-pi
+- pnpm semgrep:test
+- pnpm verify:fast
+- pnpm verify
 - pnpm workflow:review -- --fast
 - pnpm workflow:review -- --full
 - pnpm workflow:subagent -- <command>

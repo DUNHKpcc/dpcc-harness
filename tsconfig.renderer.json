@@ -1,0 +1,23 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": [
+      "vite/client",
+      "dompurify",
+      "hast",
+      "qrcode",
+      "react",
+      "react-dom",
+      "react-syntax-highlighter"
+    ]
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx", "shared/**/*.ts"],
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/**/__tests__/**",
+    "src/test-setup.ts",
+    "shared/**/*.test.ts",
+    "shared/**/__tests__/**"
+  ]
+}

@@ -372,6 +372,25 @@
         "electron/src/lib/upstream-models.test.ts",
         "electron/src/lib/pi-acp-config.test.ts"
       ]
+    },
+    {
+      "contract": "deterministic-architecture-guards",
+      "sources": [
+        ".semgrep.yml",
+        "tsconfig.shared.json",
+        "tsconfig.renderer.json",
+        "electron/tsconfig.json",
+        "shared/contracts/acp-schemas.ts",
+        "electron/src/preload.ts",
+        "src/types/window.d.ts",
+        ".github/workflows/quality.yml"
+      ],
+      "tests": [
+        "scripts/test-semgrep-rules.mjs",
+        "scripts/agent-workflow/workflow.test.mjs",
+        "shared/contracts/__tests__/acp-schemas.test.ts",
+        "shared/contracts/__tests__/ipc-contract-parity.test.ts"
+      ]
     }
   ]
 }

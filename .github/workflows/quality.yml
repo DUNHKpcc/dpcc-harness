@@ -51,6 +51,12 @@ jobs:
       - name: Run tests
         run: pnpm test
 
+      - name: Pi reference check
+        run: pnpm workflow:check-pi-reference
+
+      - name: Pi benchmark
+        run: pnpm workflow:benchmark-pi
+
       - name: Typecheck
         run: pnpm typecheck
 

@@ -177,6 +177,11 @@ test("Semgrep is fail-closed locally and in the PR quality workflow", () => {
   assert.match(review, /semgrep scan --metrics=off --error --config \.semgrep\.yml/);
   assert.match(quality, /semgrep==1\.168\.0/);
   assert.match(quality, /semgrep scan --metrics=off --error --config \.semgrep\.yml/);
+  assert.match(quality, /pnpm workflow:check-pi-reference/);
+  assert.match(quality, /pnpm workflow:benchmark-pi/);
+
+  const ruleSelfTest = run(process.execPath, ["scripts/test-semgrep-rules.mjs"]);
+  assert.equal(ruleSelfTest.status, 0, ruleSelfTest.stderr || ruleSelfTest.stdout);
 });
 
 test("doctor and start fail closed when required tools are unavailable", (t) => {

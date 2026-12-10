@@ -60,16 +60,27 @@ export function resolveModelOptionsDisplayState({
   return "unavailable";
 }
 
-function findAcpOption(
+export function findAcpOption(
   options: ACPConfigOption[] | undefined,
-  kind: "model" | "thinking",
+  kind: "model" | "thinking" | "mode",
 ): ACPConfigOption | undefined {
-  return options?.find((option) => kind === "model"
-    ? option.id === "model" || option.category === "model"
-    : option.id === "thought_level"
+  if (!options) return undefined;
+  if (kind === "model") {
+    return options.find((option) => option.id === "model" || option.category === "model");
+  }
+  if (kind === "mode") {
+    return options.find((option) => option.id === "mode" || option.category === "mode");
+  }
+  // Prefer dedicated thinking / effort options even when a `mode` option appears earlier
+  // in the array (e.g. PCC Remote / claude-agent-acp returns `[mode, model, effort, ...]`).
+  return options.find(
+    (option) =>
+      option.id === "thought_level"
       || option.category === "thought_level"
-      || option.id === "mode"
-      || option.category === "mode");
+      || option.id === "effort",
+  ) ?? options.find(
+    (option) => option.id === "mode" || option.category === "mode",
+  );
 }
 
 function compactAcpValueLabel(option: ACPConfigOption, label: string): string {
@@ -105,6 +116,18 @@ export const ModelThinkingDropdown = memo(function ModelThinkingDropdown({
   const { t } = useTranslation("input");
   const acpModelOption = findAcpOption(acpConfigOptions, "model");
   const acpThinkingOption = findAcpOption(acpConfigOptions, "thinking");
+  const rawModeOption = findAcpOption(acpConfigOptions, "mode");
+  const acpModeOption = rawModeOption && rawModeOption.id !== acpThinkingOption?.id
+    ? rawModeOption
+    : undefined;
+  const acpModeItems: ThinkingOptionItem[] = acpModeOption
+    ? flattenConfigOptions(acpModeOption.options).map((option) => ({
+        value: option.value,
+        label: compactAcpValueLabel(acpModeOption, option.name),
+        description: option.description ?? undefined,
+      }))
+    : [];
+  const hasModeOptions = acpModeItems.length > 0 && !!acpModeOption && !!onACPConfigChange;
   const acpModelItems = acpModelOption
     ? toAcpModelOptionItems(acpModelOption.options)
     : [];
@@ -255,6 +278,36 @@ export const ModelThinkingDropdown = memo(function ModelThinkingDropdown({
               )}
             </div>
           </DropdownMenuGroup>
+        )}
+        {!isLoading && hasModeOptions && acpModeOption && (
+          <>
+            <DropdownMenuSeparator className="shrink-0" />
+            <DropdownMenuGroup data-slot="mode-option-panel" className="shrink-0">
+              <DropdownMenuLabel className="text-[10px] font-medium text-muted-foreground">
+                {acpModeOption.name}
+              </DropdownMenuLabel>
+              <div className="max-h-40 overflow-x-hidden overflow-y-auto overscroll-contain">
+                {acpModeItems.map((option) => (
+                  <DropdownMenuItem
+                    key={option.value}
+                    onClick={() => onACPConfigChange?.(acpModeOption.id, option.value)}
+                    className={option.value === acpModeOption.currentValue ? "bg-accent" : ""}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate" title={option.label}>
+                        {option.label}
+                      </div>
+                      {option.description && (
+                        <div className="line-clamp-2 text-[10px] text-muted-foreground">
+                          {option.description}
+                        </div>
+                      )}
+                    </div>
+                  </DropdownMenuItem>
+                ))}
+              </div>
+            </DropdownMenuGroup>
+          </>
         )}
         {displayState === "unavailable" && (
           <DropdownMenuItem data-slot="model-options-unavailable" disabled className="text-xs text-muted-foreground">

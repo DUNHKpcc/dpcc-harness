@@ -525,14 +525,17 @@ export function useACP({ sessionId, initialMessages, initialConfigOptions, initi
     } else if (kind === "current_mode_update") {
       const cm = update as Extract<typeof update, { sessionUpdate: "current_mode_update" }>;
       acpLog("MODE_UPDATE", { modeId: cm.currentModeId });
-      setConfigOptions(prev => prev.map((option) => (
-        option.id === "thought_level"
-          || option.id === "mode"
-          || option.category === "thought_level"
-          || option.category === "mode"
-          ? { ...option, currentValue: cm.currentModeId }
-          : option
-      )));
+      setConfigOptions(prev => {
+        const hasDedicatedMode = prev.some((o) => o.id === "mode" || o.category === "mode");
+        return prev.map((option) => {
+          const isModeOption = option.id === "mode" || option.category === "mode";
+          const isLegacyThinkingAsMode = !hasDedicatedMode
+            && (option.id === "thought_level" || option.category === "thought_level");
+          return isModeOption || isLegacyThinkingAsMode
+            ? { ...option, currentValue: cm.currentModeId }
+            : option;
+        });
+      });
     } else if (kind === "available_commands_update") {
       const acu = update as ACPAvailableCommandsUpdate;
       acpLog("COMMANDS_UPDATE", { count: acu.availableCommands?.length });

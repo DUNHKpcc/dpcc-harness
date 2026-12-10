@@ -477,6 +477,19 @@ contextBridge.exposeInMainWorld("claude", {
       return () => ipcRenderer.removeListener("updater:prerelease-status", listener);
     },
   },
+  pccRemote: {
+    getStatus: () => ipcRenderer.invoke("pcc-remote:get-status"),
+    saveSettings: (settings: unknown) => ipcRenderer.invoke("pcc-remote:save-settings", settings),
+    doctor: (request: unknown) => ipcRenderer.invoke("pcc-remote:doctor", request),
+    provision: (request: unknown) => ipcRenderer.invoke("pcc-remote:provision", request),
+    onProvisionProgress: (cb: (event: unknown) => void) => {
+      const listener = (_event: IpcRendererEvent, data: unknown) => cb(data);
+      ipcRenderer.on("pcc-remote:provision-progress", listener);
+      return () => ipcRenderer.removeListener("pcc-remote:provision-progress", listener);
+    },
+    listSshHosts: () => ipcRenderer.invoke("pcc-remote:list-ssh-hosts"),
+    pickBinary: () => ipcRenderer.invoke("pcc-remote:pick-binary"),
+  },
 });
 
 // This bridge is exposed only for the explicit two-process recovery test. It is

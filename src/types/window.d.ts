@@ -18,6 +18,16 @@ import type { AccountConfig, AccountBalanceResult, AccountModelsResult, AccountO
 import type { AccountAuthActionResult, AccountAuthSnapshot } from "@shared/types/account-auth";
 import type { FilePreviewResult } from "@shared/types/file-preview";
 import type {
+  PccRemoteDoctorRequest,
+  PccRemoteDoctorResult,
+  PccRemoteProvisionProgressEvent,
+  PccRemoteProvisionRequest,
+  PccRemoteProvisionResult,
+  PccRemoteSettings,
+  PccRemoteStatus,
+  SshConfigHostSuggestion,
+} from "@shared/types/pcc-remote";
+import type {
   CatalogResult,
   InstalledMcpRecord,
   InstalledPiPackageRecord,
@@ -449,6 +459,17 @@ declare global {
         currentVersion: () => Promise<string>;
         isPreRelease: () => Promise<PreReleaseInfo>;
         onPreReleaseStatus: (cb: (info: PreReleaseInfo) => void) => () => void;
+      };
+      pccRemote: {
+        getStatus: () => Promise<PccRemoteStatus>;
+        saveSettings: (
+          settings: PccRemoteSettings,
+        ) => Promise<{ ok: true; status: PccRemoteStatus } | { ok: false; error: string }>;
+        doctor: (request: PccRemoteDoctorRequest) => Promise<PccRemoteDoctorResult>;
+        provision: (request: PccRemoteProvisionRequest) => Promise<PccRemoteProvisionResult>;
+        onProvisionProgress: (cb: (event: PccRemoteProvisionProgressEvent) => void) => () => void;
+        listSshHosts: () => Promise<SshConfigHostSuggestion[]>;
+        pickBinary: () => Promise<{ canceled: boolean; path?: string }>;
       };
     };
   }

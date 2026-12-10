@@ -101,6 +101,7 @@ import * as titleGenIpc from "./ipc/title-gen";
 import * as terminalIpc from "./ipc/terminal";
 import * as gitIpc from "./ipc/git";
 import * as agentRegistryIpc from "./ipc/agent-registry";
+import * as pccRemoteIpc from "./ipc/pcc-remote";
 import * as acpSessionsIpc from "./ipc/acp-sessions";
 import * as mcpIpc from "./ipc/mcp";
 import * as pluginsIpc from "./ipc/plugins";
@@ -1071,6 +1072,7 @@ titleGenIpc.register();
 terminalIpc.register(getMainWindow);
 gitIpc.register();
 agentRegistryIpc.register();
+pccRemoteIpc.register(getMainWindow);
 acpSessionsIpc.register(getMainWindow);
 if (acpRecoveryE2E) {
   registerAcpRecoveryIpc(

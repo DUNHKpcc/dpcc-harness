@@ -27,6 +27,7 @@ import {
   DEFAULT_ACCOUNT_BALANCE_ALERT_SETTINGS,
   TERMINAL_SHELLS,
 } from "@shared/types/settings";
+import { DEFAULT_PCC_REMOTE_SETTINGS } from "@shared/types/pcc-remote";
 import {
   CLAUDE_GATEWAY_MODEL_PRESETS,
   CODEX_GATEWAY_MODEL_PRESETS,
@@ -76,6 +77,7 @@ const DEFAULTS: AppSettings = {
   piCliConfigSource: "default",
   accountMode: "unset",
   dpccUpstream: { baseUrl: "", claudeToken: "", codexToken: "", claudeModel: "", codexModel: "", piModel: "" },
+  pccRemote: DEFAULT_PCC_REMOTE_SETTINGS,
   accountAccessToken: "",
   accountUserId: "",
 };

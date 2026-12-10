@@ -4,6 +4,8 @@
  * Canonical definitions — import from here, never redefine.
  */
 
+import type { PccRemoteSettings } from "./pcc-remote";
+
 // ── Simple scalar types ──
 
 export type PreferredEditor = "auto" | "cursor" | "code" | "zed";
@@ -237,6 +239,8 @@ export interface AppSettings {
    * by the Electron main process in strict OS-backed storage.
    */
   dpccUpstream: DpccUpstreamSettings;
+  /** Saved multi-profile PCC Remote (SSH ACP bridge) settings. */
+  pccRemote: PccRemoteSettings;
   /**
    * @deprecated Legacy migration input only. Renderer IPC always returns an
    * empty string and cannot write this field.

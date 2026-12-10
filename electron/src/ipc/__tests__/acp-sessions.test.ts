@@ -1,14 +1,20 @@
+import { EventEmitter } from "node:events";
+import { spawn } from "node:child_process";
 import { describe, expect, it, vi } from "vitest";
 import { AcpSessionOperationCoordinator } from "../../lib/acp-session-operations";
 import { normalizeAcpStartCancellationReason } from "@shared/lib/acp-start";
 import {
+  buildAcpInitializeFailureError,
   buildAcpLifecycleErrorDetails,
   buildAcpMcpServers,
   buildAcpPromptTransportErrorDetails,
+  createAcpStartupExitWatcher,
+  extractActionableAcpStderr,
   reconcileInitialAcpConfigOptions,
   resolveConfigOptions,
   resolveAcpRuntimeSessionId,
   resolveAcpPromptInactivityTimeoutMs,
+  runWithAcpProcessExitGuard,
   selectAcpStartCleanupProcess,
   shouldSuppressAcpSessionUpdate,
   shouldUseWindowsShellForAcpBinary,
@@ -403,5 +409,152 @@ describe("buildAcpMcpServers", () => {
       args: ["--yes", "xcodebuildmcp@latest", "mcp"],
       env: [{ name: "FOO", value: "bar" }],
     }]);
+  });
+});
+
+describe("ACP initialize early-exit fast-fail", () => {
+  it("fails immediately when the child process closes before initialize settles and surfaces non-keyword stderr", async () => {
+    const proc = spawn(
+      process.execPath,
+      [
+        "-e",
+        'process.stderr.write("cc-remote: no host. Pass --host, set CC_REMOTE_HOST, or write the host to ~/.config/cc-remote/host\\n"); process.exit(1);',
+      ],
+      { stdio: ["pipe", "pipe", "pipe"] },
+    );
+
+    let stderrTail = "";
+    proc.stderr?.on("data", (chunk: Buffer) => {
+      const line = chunk.toString().trim();
+      if (line) stderrTail = stderrTail ? `${stderrTail}\n${line}` : line;
+    });
+
+    const watcher = createAcpStartupExitWatcher(proc, "Claude (remote)");
+    const neverSettlingInitialize = new Promise<never>(() => undefined);
+    const startedAt = Date.now();
+
+    let caught: unknown;
+    try {
+      await watcher.race(neverSettlingInitialize);
+    } catch (err) {
+      caught = err;
+    } finally {
+      watcher.dispose();
+    }
+
+    expect(Date.now() - startedAt).toBeLessThan(5_000);
+    expect(watcher.getExit()).toEqual({ code: 1, signal: null });
+
+    const surfaced = buildAcpInitializeFailureError({
+      agentName: "Claude (remote)",
+      err: caught,
+      startupStderrTail: stderrTail,
+      startupExit: watcher.getExit(),
+    });
+    expect(surfaced.code).toBe("acp_initialize_stderr");
+    expect(surfaced.message).toBe(
+      "cc-remote: no host. Pass --host, set CC_REMOTE_HOST, or write the host to ~/.config/cc-remote/host",
+    );
+  });
+
+  it("fast-fails if the process already closed before race() is invoked", async () => {
+    const fakeProc = new EventEmitter();
+    const watcher = createAcpStartupExitWatcher(fakeProc, "Custom Agent");
+    fakeProc.emit("close", 2, null);
+
+    await expect(watcher.race(new Promise<never>(() => undefined)))
+      .rejects
+      .toThrow("Custom Agent process exited before ACP initialize completed (code=2, signal=null)");
+
+    const surfaced = buildAcpInitializeFailureError({
+      agentName: "Custom Agent",
+      err: new Error("exit"),
+      startupExit: watcher.getExit(),
+    });
+    expect(surfaced.code).toBe("acp_child_error");
+    expect(surfaced.message).toContain("code=2");
+    watcher.dispose();
+  });
+
+  it("keeps timeout message when the process is still alive with non-error stderr", () => {
+    const timeoutErr = new Error("Claude (remote) ACP initialize timed out after 15000ms");
+    const surfaced = buildAcpInitializeFailureError({
+      agentName: "Claude (remote)",
+      err: timeoutErr,
+      startupStderrTail: "Connecting to ssh host...",
+      startupExit: undefined,
+    });
+    expect(surfaced.code).toBe("acp_initialize_failed");
+    expect(surfaced.message).toBe("Claude (remote) ACP initialize timed out after 15000ms");
+    expect(surfaced.cause).toBe("Connecting to ssh host...");
+  });
+
+  it("removes process listeners after a successful initialize", async () => {
+    const fakeProc = new EventEmitter();
+    const watcher = createAcpStartupExitWatcher(fakeProc, "Pi");
+    expect(fakeProc.listenerCount("close")).toBe(1);
+    expect(fakeProc.listenerCount("error")).toBe(1);
+
+    await expect(watcher.race(Promise.resolve("ok"))).resolves.toBe("ok");
+    watcher.dispose();
+
+    expect(fakeProc.listenerCount("close")).toBe(0);
+    expect(fakeProc.listenerCount("error")).toBe(0);
+  });
+
+  it("extracts upstream HTTP, quota, auth, and balance failures from ACP stderr", () => {
+    expect(extractActionableAcpStderr("HTTP 429 Too Many Requests")).toBe("HTTP 429 Too Many Requests");
+    expect(extractActionableAcpStderr("Quota exceeded for workspace")).toBe("Quota exceeded for workspace");
+    expect(extractActionableAcpStderr("Insufficient balance on account")).toBe("Insufficient balance on account");
+    expect(extractActionableAcpStderr("Permission denied (publickey)")).toBe("Permission denied (publickey)");
+    expect(extractActionableAcpStderr("Model not found: foo-bar")).toBe("Model not found: foo-bar");
+    expect(extractActionableAcpStderr("Listening on stdio")).toBeUndefined();
+  });
+
+  it("fast-fails session/new and surfaces stderr tail when child exits mid-call", async () => {
+    const fakeProc = new EventEmitter();
+    const call = runWithAcpProcessExitGuard({
+      proc: fakeProc,
+      agentName: "Claude (remote)",
+      stageLabel: "session/new",
+      timeoutMs: 20_000,
+      operation: new Promise<never>(() => undefined),
+      getStderr: () => ({ tail: "ssh: Could not resolve hostname bad-host" }),
+    });
+    fakeProc.emit("close", 255, null);
+
+    await expect(call).rejects.toMatchObject({
+      code: "acp_initialize_stderr",
+      message: "ssh: Could not resolve hostname bad-host",
+    });
+  });
+
+  it("rethrows non-exit errors untouched during session/new so auth handshakes remain intact", async () => {
+    const fakeProc = new EventEmitter();
+    const authErr = Object.assign(new Error("Authentication required"), { code: -32000 });
+    await expect(runWithAcpProcessExitGuard({
+      proc: fakeProc,
+      agentName: "Custom ACP",
+      stageLabel: "session/new",
+      timeoutMs: 20_000,
+      operation: Promise.reject(authErr),
+    })).rejects.toBe(authErr);
+  });
+
+  it("enriches generic JSON-RPC Internal error with actionable stderr details when child stays alive", async () => {
+    const fakeProc = new EventEmitter();
+    const internalErr = Object.assign(new Error("Internal error"), { code: -32603 });
+    await expect(runWithAcpProcessExitGuard({
+      proc: fakeProc,
+      agentName: "PCC Remote",
+      stageLabel: "session/new",
+      timeoutMs: 20_000,
+      operation: Promise.reject(internalErr),
+      getStderr: () => ({
+        error: "--dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons",
+      }),
+    })).rejects.toThrow(
+      "Internal error: --dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons",
+    );
   });
 });

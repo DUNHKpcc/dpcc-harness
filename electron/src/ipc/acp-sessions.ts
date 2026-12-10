@@ -28,6 +28,10 @@ import {
   preparePiAcpLaunch,
 } from "../lib/pi-acp-config";
 import {
+  buildPccRemoteSessionMeta,
+  resolvePccRemoteStartupTimeoutMs,
+} from "../lib/pcc-remote-config";
+import {
   isLegacyModeConfig,
   reconcileSuccessfulAcpConfigUpdate,
   synthesizeLegacyAcpConfigOptions,
@@ -175,6 +179,8 @@ interface ACPSessionEntry {
   utilityTextBuffers?: Map<string, string>;
   /** Canonical observations for utility sessions, keyed by ACP sessionId. */
   utilityObservations?: Map<string, ACPTurnObservation>;
+  /** Optional ACP `_meta` passed to `session/new` and `session/load` (e.g. PCC Remote root opt-out). */
+  sessionMeta?: Record<string, unknown>;
   /** Last actionable stderr error line observed from the ACP agent process */
   lastStderrError?: string;
   /** Prevents agents such as Pi from receiving concurrent prompts on one connection. */
@@ -903,6 +909,8 @@ interface AcpLaunchDefinition {
   adapterVersion?: string;
   piVersion?: string;
   mcpAdapterVersion?: string;
+  startupTimeoutMs?: number;
+  sessionMeta?: Record<string, unknown>;
   cleanup?: () => void;
 }
 
@@ -1045,6 +1053,190 @@ export function buildAcpLifecycleErrorDetails(
   });
 }
 
+export interface AcpStartupExitInfo {
+  code: number | null;
+  signal: NodeJS.Signals | null;
+}
+
+export interface AcpStartupExitWatcher {
+  getExit: () => AcpStartupExitInfo | undefined;
+  race: <T>(operation: Promise<T>) => Promise<T>;
+  dispose: () => void;
+}
+
+export function createAcpStartupExitWatcher(
+  proc: Pick<ChildProcess, "once" | "off">,
+  agentName: string,
+): AcpStartupExitWatcher {
+  let exitInfo: AcpStartupExitInfo | undefined;
+  let spawnError: unknown;
+  let pendingReject: ((err: unknown) => void) | null = null;
+
+  const buildExitError = (info: AcpStartupExitInfo) =>
+    new Error(
+      `${agentName} process exited before ACP initialize completed (code=${info.code ?? "null"}, signal=${info.signal ?? "null"})`,
+    );
+
+  const onClose = (code: number | null, signal: NodeJS.Signals | null) => {
+    exitInfo = { code, signal };
+    const reject = pendingReject;
+    pendingReject = null;
+    reject?.(buildExitError(exitInfo));
+  };
+
+  const onError = (err: unknown) => {
+    spawnError = err;
+    const reject = pendingReject;
+    pendingReject = null;
+    reject?.(err);
+  };
+
+  proc.once("close", onClose);
+  proc.once("error", onError);
+
+  const dispose = () => {
+    pendingReject = null;
+    proc.off("close", onClose);
+    proc.off("error", onError);
+  };
+
+  return {
+    getExit: () => exitInfo,
+    dispose,
+    race: <T>(operation: Promise<T>): Promise<T> => {
+      if (spawnError !== undefined) {
+        void operation.catch(() => { /* ignore late settlement after early spawn error */ });
+        return Promise.reject(spawnError);
+      }
+      if (exitInfo !== undefined) {
+        void operation.catch(() => { /* ignore late settlement after early child exit */ });
+        return Promise.reject(buildExitError(exitInfo));
+      }
+      return new Promise<T>((resolve, reject) => {
+        let settled = false;
+        const finish = (cb: () => void) => {
+          if (settled) return;
+          settled = true;
+          pendingReject = null;
+          cb();
+        };
+        pendingReject = (err) => {
+          void operation.catch(() => { /* ignore late settlement after early child exit */ });
+          finish(() => reject(err));
+        };
+        operation.then(
+          (value) => finish(() => resolve(value)),
+          (err) => finish(() => reject(err)),
+        );
+      });
+    },
+  };
+}
+
+export function buildAcpInitializeFailureError(options: {
+  agentName: string;
+  err: unknown;
+  startupProcessError?: unknown;
+  startupStderrError?: string;
+  startupStderrTail?: string;
+  startupExit?: AcpStartupExitInfo;
+}): Error & { code: string; cause?: unknown } {
+  if (options.startupProcessError) {
+    return taggedAcpError(
+      "acp_child_error",
+      extractErrorMessage(options.startupProcessError),
+      options.err,
+    );
+  }
+  if (options.startupStderrError) {
+    return taggedAcpError(
+      "acp_initialize_stderr",
+      options.startupStderrError,
+      options.startupStderrTail && options.startupStderrTail !== options.startupStderrError
+        ? options.startupStderrTail
+        : options.err,
+    );
+  }
+  const stderrTail = options.startupStderrTail?.trim();
+  if (options.startupExit && stderrTail) {
+    return taggedAcpError(
+      "acp_initialize_stderr",
+      stderrTail,
+      options.err,
+    );
+  }
+  if (options.startupExit) {
+    return taggedAcpError(
+      "acp_child_error",
+      `${options.agentName} exited before ACP initialize completed (code=${options.startupExit.code ?? "null"}, signal=${options.startupExit.signal ?? "null"})`,
+      options.err,
+    );
+  }
+  return taggedAcpError(
+    "acp_initialize_failed",
+    extractErrorMessage(options.err),
+    stderrTail ?? options.err,
+  );
+}
+
+export function extractActionableAcpStderr(cleaned: string): string | undefined {
+  const turnError = cleaned.match(/Unhandled error during turn:\s*(.+)$/)?.[1]?.trim();
+  if (turnError) return turnError;
+  if (
+    /(?:\b(?:error|failed|failure|timeout|timed out|unauthorized|unauthorised|forbidden|permission denied|access denied|denied|cannot be used|not allowed|security reasons|connection|quota|rate[- ]?limit(?:ed)?|too many requests|insufficient|balance|credits?|billing|overloaded|service unavailable|bad gateway|gateway timeout|not found|invalid|expired|revoked|econnrefused|econnreset|enotfound|etimedout)\b|\bhttp\s*[45]\d{2}\b|\b(?:400|401|402|403|404|429|500|502|503|504)\b)/i.test(
+      cleaned,
+    )
+  ) {
+    return cleaned;
+  }
+  return undefined;
+}
+
+export async function runWithAcpProcessExitGuard<T>(options: {
+  proc: Pick<ChildProcess, "once" | "off">;
+  agentName: string;
+  stageLabel: string;
+  timeoutMs: number;
+  operation: Promise<T>;
+  getStderr?: () => { error?: string; tail?: string };
+}): Promise<T> {
+  const watcher = createAcpStartupExitWatcher(options.proc, options.agentName);
+  try {
+    return await withTimeout(
+      watcher.race(options.operation),
+      options.timeoutMs,
+      `${options.agentName} ACP ${options.stageLabel}`,
+    );
+  } catch (err) {
+    const exitInfo = watcher.getExit();
+    const stderr = options.getStderr?.();
+    if (exitInfo) {
+      throw buildAcpInitializeFailureError({
+        agentName: options.agentName,
+        err,
+        startupStderrError: stderr?.error,
+        startupStderrTail: stderr?.tail,
+        startupExit: exitInfo,
+      });
+    }
+    const rawMsg = extractErrorMessage(err).trim();
+    if (/^internal error$/i.test(rawMsg) && stderr) {
+      const detail = stderr.error?.trim()
+        || stderr.tail
+          ?.split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .pop();
+      if (detail && !detail.includes(rawMsg)) {
+        throw new Error(`${rawMsg}: ${detail}`);
+      }
+    }
+    throw err;
+  } finally {
+    watcher.dispose();
+  }
+}
+
 export function supportsInProcessMcpReload(
   session: Pick<ACPSessionEntry, "supportsLoadSession" | "isOfficialPi">,
 ): boolean {
@@ -1088,6 +1280,7 @@ async function createAcpConnection(
   let startupProcessError: unknown;
   let startupStderrTail: string | undefined;
   let startupStderrError: string | undefined;
+  const startupExitWatcher = createAcpStartupExitWatcher(proc, agentDef.name);
 
   const settleActiveTurns = (
     entry: ACPSessionEntry,
@@ -1151,15 +1344,14 @@ async function createAcpConnection(
       session: internalId.slice(0, 8),
       tail: cleaned,
     });
-    const turnError = cleaned.match(/Unhandled error during turn:\s*(.+)$/)?.[1]?.trim();
-    const parsed = turnError || (/(?:\bERROR\b|\berror\b|\bfailed\b|\btimeout\b|\bunauthorized\b|\bconnection\b)/i.test(cleaned)
-      ? cleaned
-      : undefined);
-    if (!parsed) return;
-    startupStderrError = parsed;
     const entry = acpSessions.get(internalId);
     if (entry) {
       entry.stderrTail = appendStderrTail(entry.stderrTail, cleaned);
+    }
+    const parsed = extractActionableAcpStderr(cleaned);
+    if (!parsed) return;
+    startupStderrError = parsed;
+    if (entry) {
       entry.lastStderrError = parsed;
       if (entry.currentTurn) {
         entry.currentTurn.stderrError = parsed;
@@ -1394,30 +1586,28 @@ async function createAcpConnection(
 
   // Protocol initialization
   log(logLabel, `Initializing protocol...`);
+  const initTimeoutMs = agentDef.startupTimeoutMs ?? ACP_INIT_TIMEOUT_MS;
   let initResult: Awaited<ReturnType<ClientSideConnection["initialize"]>>;
   try {
-    initResult = await withTimeout(connection.initialize({
-      protocolVersion: acp.PROTOCOL_VERSION,
-      clientCapabilities: ACP_CLIENT_CAPABILITIES,
-    }), ACP_INIT_TIMEOUT_MS, `${agentDef.name} ACP initialize`);
+    initResult = await withTimeout(
+      startupExitWatcher.race(connection.initialize({
+        protocolVersion: acp.PROTOCOL_VERSION,
+        clientCapabilities: ACP_CLIENT_CAPABILITIES,
+      })),
+      initTimeoutMs,
+      `${agentDef.name} ACP initialize`,
+    );
   } catch (err) {
-    if (startupProcessError) {
-      throw taggedAcpError(
-        "acp_child_error",
-        extractErrorMessage(startupProcessError),
-        err,
-      );
-    }
-    if (startupStderrError) {
-      throw taggedAcpError(
-        "acp_initialize_stderr",
-        startupStderrError,
-        startupStderrTail && startupStderrTail !== startupStderrError
-          ? startupStderrTail
-          : err,
-      );
-    }
-    throw taggedAcpError("acp_initialize_failed", extractErrorMessage(err), err);
+    throw buildAcpInitializeFailureError({
+      agentName: agentDef.name,
+      err,
+      startupProcessError,
+      startupStderrError,
+      startupStderrTail,
+      startupExit: startupExitWatcher.getExit(),
+    });
+  } finally {
+    startupExitWatcher.dispose();
   }
   const supportsLoadSession = initResult.agentCapabilities?.loadSession === true;
   const authMethods = normalizeAcpAuthMethods((initResult as Record<string, unknown>).authMethods);
@@ -1436,12 +1626,16 @@ async function resolveAcpLaunchDefinition(
       isOfficialPi: true,
     };
   }
+  const startupTimeoutMs = resolvePccRemoteStartupTimeoutMs(agent.id);
+  const sessionMeta = buildPccRemoteSessionMeta(agent);
   return {
     binary: agent.binary?.trim() ?? "",
     args: agent.args,
     env: agent.env,
     name: agent.name,
     isOfficialPi: false,
+    ...(startupTimeoutMs ? { startupTimeoutMs } : {}),
+    ...(sessionMeta ? { sessionMeta } : {}),
   };
 }
 
@@ -1524,16 +1718,25 @@ export function register(getMainWindow: () => BrowserWindow | null): void {
         adapterVersion: launchDef.adapterVersion,
         piVersion: launchDef.piVersion,
         mcpAdapterVersion: launchDef.mcpAdapterVersion,
+        sessionMeta: launchDef.sessionMeta,
         terminalTurnIds: new Set(),
         turnStates: new Map(),
       };
       acpSessions.set(internalId, entry);
 
       log("ACP_SPAWN", `Creating new session with ${acpMcpServers.length} MCP server(s)...`);
-      const sessionResult = await withTimeout(connection.newSession({
-        cwd,
-        mcpServers: acpMcpServers,
-      }), ACP_START_TIMEOUT_MS, `${agentDef.name} ACP session/new`);
+      const sessionResult = await runWithAcpProcessExitGuard({
+        proc,
+        agentName: agentDef.name,
+        stageLabel: "session/new",
+        timeoutMs: launchDef.startupTimeoutMs ?? ACP_START_TIMEOUT_MS,
+        operation: connection.newSession({
+          cwd,
+          mcpServers: acpMcpServers,
+          ...(launchDef.sessionMeta ? { _meta: launchDef.sessionMeta } : {}),
+        }),
+        getStderr: () => ({ error: entry.lastStderrError, tail: entry.stderrTail }),
+      });
       log("ACP_SPAWN", `Created session ${sessionResult.sessionId} for ${agentDef.name}`);
 
       // Startup succeeded — clear the pending tracker before returning
@@ -1633,10 +1836,18 @@ export function register(getMainWindow: () => BrowserWindow | null): void {
       );
 
       const pendingStartRequest = session.pendingStartRequest;
-      const sessionResult = await withTimeout(session.connection.newSession({
-        cwd: pendingStartRequest.cwd,
-        mcpServers: pendingStartRequest.mcpServers,
-      }), ACP_START_TIMEOUT_MS, `${session.agentName} ACP session/new after authenticate`);
+      const sessionResult = await runWithAcpProcessExitGuard({
+        proc: session.process,
+        agentName: session.agentName,
+        stageLabel: "session/new after authenticate",
+        timeoutMs: ACP_START_TIMEOUT_MS,
+        operation: session.connection.newSession({
+          cwd: pendingStartRequest.cwd,
+          mcpServers: pendingStartRequest.mcpServers,
+          ...(session.sessionMeta ? { _meta: session.sessionMeta } : {}),
+        }),
+        getStderr: () => ({ error: session.lastStderrError, tail: session.stderrTail }),
+      });
 
       const finalized = await finalizePendingAcpSession(
         session,
@@ -1793,9 +2004,21 @@ export function register(getMainWindow: () => BrowserWindow | null): void {
 
       if (supportsLoadSession && options.agentSessionId) {
         // Restore full context — suppress history replay from reaching the renderer
-        const entry: ACPSessionEntry = { process: proc, connection, acpSessionId: options.agentSessionId, internalId, analyticsProperties, eventCounter: 0, pendingPermissions, cwd, supportsLoadSession, agentName: agentDef.name, authMethods, isReloading: true, isOfficialPi: launchDef.isOfficialPi === true, adapterVersion: launchDef.adapterVersion, piVersion: launchDef.piVersion, mcpAdapterVersion: launchDef.mcpAdapterVersion, terminalTurnIds: new Set(), turnStates: new Map() };
+        const entry: ACPSessionEntry = { process: proc, connection, acpSessionId: options.agentSessionId, internalId, analyticsProperties, eventCounter: 0, pendingPermissions, cwd, supportsLoadSession, agentName: agentDef.name, authMethods, isReloading: true, isOfficialPi: launchDef.isOfficialPi === true, adapterVersion: launchDef.adapterVersion, piVersion: launchDef.piVersion, mcpAdapterVersion: launchDef.mcpAdapterVersion, sessionMeta: launchDef.sessionMeta, terminalTurnIds: new Set(), turnStates: new Map() };
         acpSessions.set(internalId, entry);
-        const loadResult = await withTimeout(connection.loadSession({ sessionId: options.agentSessionId, cwd, mcpServers: acpMcpServers }), ACP_START_TIMEOUT_MS, `${agentDef.name} ACP session/load`);
+        const loadResult = await runWithAcpProcessExitGuard({
+          proc,
+          agentName: agentDef.name,
+          stageLabel: "session/load",
+          timeoutMs: launchDef.startupTimeoutMs ?? ACP_START_TIMEOUT_MS,
+          operation: connection.loadSession({
+            sessionId: options.agentSessionId,
+            cwd,
+            mcpServers: acpMcpServers,
+            ...(launchDef.sessionMeta ? { _meta: launchDef.sessionMeta } : {}),
+          }),
+          getStderr: () => ({ error: entry.lastStderrError, tail: entry.stderrTail }),
+        });
         entry.isReloading = false;
         acpSessionId = options.agentSessionId;
         usedLoad = true;
@@ -1813,9 +2036,19 @@ export function register(getMainWindow: () => BrowserWindow | null): void {
         log("ACP_REVIVE", `loadSession OK, session=${acpSessionId.slice(0, 12)} configOptions=${configOptions.length}`);
       } else {
         // Fall back to fresh session — UI messages already restored from disk
-        const sessionResult = await withTimeout(connection.newSession({ cwd, mcpServers: acpMcpServers }), ACP_START_TIMEOUT_MS, `${agentDef.name} ACP session/new`);
+        const sessionResult = await runWithAcpProcessExitGuard({
+          proc,
+          agentName: agentDef.name,
+          stageLabel: "session/new",
+          timeoutMs: launchDef.startupTimeoutMs ?? ACP_START_TIMEOUT_MS,
+          operation: connection.newSession({
+            cwd,
+            mcpServers: acpMcpServers,
+            ...(launchDef.sessionMeta ? { _meta: launchDef.sessionMeta } : {}),
+          }),
+        });
         acpSessionId = sessionResult.sessionId;
-        const entry: ACPSessionEntry = { process: proc, connection, acpSessionId, internalId, analyticsProperties, eventCounter: 0, pendingPermissions, cwd, supportsLoadSession, agentName: agentDef.name, authMethods, isReloading: false, isOfficialPi: launchDef.isOfficialPi === true, adapterVersion: launchDef.adapterVersion, piVersion: launchDef.piVersion, mcpAdapterVersion: launchDef.mcpAdapterVersion, terminalTurnIds: new Set(), turnStates: new Map() };
+        const entry: ACPSessionEntry = { process: proc, connection, acpSessionId, internalId, analyticsProperties, eventCounter: 0, pendingPermissions, cwd, supportsLoadSession, agentName: agentDef.name, authMethods, isReloading: false, isOfficialPi: launchDef.isOfficialPi === true, adapterVersion: launchDef.adapterVersion, piVersion: launchDef.piVersion, mcpAdapterVersion: launchDef.mcpAdapterVersion, sessionMeta: launchDef.sessionMeta, terminalTurnIds: new Set(), turnStates: new Map() };
         acpSessions.set(internalId, entry);
         const resolvedConfigOptions = resolveConfigOptions(
           sessionResult,
@@ -2191,11 +2424,19 @@ export function register(getMainWindow: () => BrowserWindow | null): void {
       // Suppress history replay notifications so the renderer doesn't get duplicates
       session.isReloading = true;
       try {
-        await withTimeout(session.connection.loadSession({
-          sessionId: acpSessionId,
-          cwd: nextCwd,
-          mcpServers: acpMcpServers,
-        }), ACP_START_TIMEOUT_MS, `${session.agentName} ACP session/load`);
+        await runWithAcpProcessExitGuard({
+          proc: session.process,
+          agentName: session.agentName,
+          stageLabel: "session/load",
+          timeoutMs: ACP_START_TIMEOUT_MS,
+          operation: session.connection.loadSession({
+            sessionId: acpSessionId,
+            cwd: nextCwd,
+            mcpServers: acpMcpServers,
+            ...(session.sessionMeta ? { _meta: session.sessionMeta } : {}),
+          }),
+          getStderr: () => ({ error: session.lastStderrError, tail: session.stderrTail }),
+        });
       } finally {
         // Always reset — even if loadSession throws or process crashes
         if (acpSessions.has(sessionId)) {

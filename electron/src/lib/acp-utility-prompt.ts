@@ -39,7 +39,11 @@ export async function acpUtilityPrompt(
 
   return getAcpSessionOperationCoordinator(entry).runUtilityPrompt(async () => {
     const conn = entry.connection as unknown as {
-      newSession: (params: { cwd: string; mcpServers: [] }) => Promise<{
+      newSession: (params: {
+        cwd: string;
+        mcpServers: [];
+        _meta?: Record<string, unknown>;
+      }) => Promise<{
         sessionId: string;
         configOptions?: ACPConfigOption[] | null;
       }>;
@@ -51,7 +55,11 @@ export async function acpUtilityPrompt(
     };
 
     // Create ephemeral utility session on the same connection (no extra process spawn)
-    const utilitySession = await conn.newSession({ cwd: entry.cwd, mcpServers: [] });
+    const utilitySession = await conn.newSession({
+      cwd: entry.cwd,
+      mcpServers: [],
+      ...(entry.sessionMeta ? { _meta: entry.sessionMeta } : {}),
+    });
     const utilitySessionId = utilitySession.sessionId;
     const utilityModel = getAcpModelFromConfigOptions(utilitySession.configOptions ?? undefined);
     log("ACP_UTILITY", `Created utility session ${utilitySessionId.slice(0, 12)} on connection ${internalId.slice(0, 8)}`);

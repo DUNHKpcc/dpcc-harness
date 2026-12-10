@@ -44,6 +44,9 @@ export const BUILTIN_PI_AGENT_ID = "pi-acp" as const;
 /** Renderer-safe token for Pi's official compact badge. */
 export const PI_OFFICIAL_ICON = "builtin:pi-official-badge" as const;
 
+/** Renderer-safe token for PCC Remote's official badge. */
+export const PCC_REMOTE_ICON = "builtin:pcc-remote-badge" as const;
+
 /** Built-in commands advertised by the pinned pi-acp adapter. */
 export const PI_BUILTIN_SLASH_COMMANDS = [
   {

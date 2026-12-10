@@ -225,7 +225,43 @@ export type {
   RegistryBinaryTarget,
   BinaryCheckResult,
 } from "./registry";
-export { BUILTIN_PI_AGENT, BUILTIN_PI_AGENT_ID, PI_OFFICIAL_ICON } from "./registry";
+export {
+  BUILTIN_PI_AGENT,
+  BUILTIN_PI_AGENT_ID,
+  PI_OFFICIAL_ICON,
+  PCC_REMOTE_ICON,
+} from "./registry";
+
+// ── PCC Remote types (shared) ──
+
+export type {
+  PccRemoteProfile,
+  PccRemoteSettings,
+  PccRemoteBinarySource,
+  PccRemoteResolvedBinary,
+  PccRemoteStatus,
+  PccRemoteDoctorRequest,
+  PccRemoteDoctorErrorCode,
+  PccRemoteDoctorResult,
+  PccRemoteProvisionUpstreamMode,
+  PccRemoteProvisionStep,
+  PccRemoteProvisionRequest,
+  PccRemoteProvisionProgressEvent,
+  PccRemoteProvisionErrorCode,
+  PccRemoteProvisionResult,
+  SshConfigHostSuggestion,
+} from "@shared/types/pcc-remote";
+export {
+  PCC_REMOTE_AGENT_PREFIX,
+  PCC_REMOTE_LEGACY_AGENT_ID,
+  PCC_REMOTE_DEFAULT_TIMEOUT_MS,
+  PCC_REMOTE_MIN_TIMEOUT_MS,
+  PCC_REMOTE_MAX_TIMEOUT_MS,
+  DEFAULT_PCC_REMOTE_SETTINGS,
+  isPccRemoteAgentId,
+  toPccRemoteAgentId,
+  extractPccRemoteProfileId,
+} from "@shared/types/pcc-remote";
 
 // ── ACP types ──
 

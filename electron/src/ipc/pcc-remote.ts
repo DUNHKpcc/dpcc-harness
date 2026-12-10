@@ -7,6 +7,8 @@ import {
   syncPccRemoteAgents,
 } from "../lib/pcc-remote-config";
 import { runPccRemoteProvision } from "../lib/pcc-remote-provision";
+import { getPccRemotePerformance } from "../lib/pcc-remote-performance";
+import { getPccRemoteClaudeAccount } from "../lib/pcc-remote-account";
 import { safeSend } from "../lib/safe-send";
 import { reportError } from "../lib/error-utils";
 
@@ -19,6 +21,14 @@ export function register(getMainWindow: () => BrowserWindow | null): void {
 
   ipcMain.handle("pcc-remote:get-status", async () => {
     return getPccRemoteStatus();
+  });
+
+  ipcMain.handle("pcc-remote:performance", (_event, profileId: unknown) => {
+    return getPccRemotePerformance(profileId);
+  });
+
+  ipcMain.handle("pcc-remote:claude-account", (_event, profileId: unknown, options: unknown) => {
+    return getPccRemoteClaudeAccount(profileId, options);
   });
 
   ipcMain.handle("pcc-remote:save-settings", async (_event, settings: unknown) => {

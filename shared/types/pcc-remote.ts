@@ -25,6 +25,71 @@ export function extractPccRemoteProfileId(agentId: string | undefined | null): s
   return null;
 }
 
+/**
+ * Returns true when a remote host's configured ANTHROPIC_BASE_URL hostname
+ * points at the official DPCC API gateway rather than Anthropic or a third-party proxy.
+ */
+export function isDpccOfficialGatewayHost(host: string | undefined | null): boolean {
+  const normalized = host?.trim().toLowerCase();
+  if (!normalized) return false;
+  return (
+    normalized === "origin-api.dpccgaming.xyz"
+    || normalized === "api.dpccgaming.xyz"
+    || normalized.endsWith(".dpccgaming.xyz")
+  );
+}
+
+export type PccRemoteClaudeTierKind =
+  | "ultra"
+  | "max"
+  | "pro"
+  | "team"
+  | "enterprise"
+  | "free"
+  | "other";
+
+export interface PccRemoteClaudeSubscriptionBadge {
+  kind: PccRemoteClaudeTierKind;
+  label: string;
+}
+
+/**
+ * Normalize official Claude subscription tier from remote `rateLimitTier` (preferred,
+ * distinguishes Max 5x vs Ultra / Max 20x) and `subscriptionType` fallback.
+ */
+export function resolveClaudeSubscriptionBadge(
+  subscriptionType: string | null | undefined,
+  rateLimitTier: string | null | undefined,
+): PccRemoteClaudeSubscriptionBadge | null {
+  const tier = rateLimitTier?.trim().toLowerCase() ?? "";
+  const sub = subscriptionType?.trim().toLowerCase() ?? "";
+
+  if (tier.includes("ultra") || tier.includes("max_20x") || sub === "ultra") {
+    return { kind: "ultra", label: "Ultra" };
+  }
+  if (tier.includes("max_5x") || tier.includes("max") || sub === "max") {
+    return { kind: "max", label: "Max" };
+  }
+  if (sub === "enterprise" || tier.includes("enterprise")) {
+    return { kind: "enterprise", label: "Enterprise" };
+  }
+  if (sub === "team" || tier.includes("team")) {
+    return { kind: "team", label: "Team" };
+  }
+  if (sub === "pro" || tier.includes("pro")) {
+    return { kind: "pro", label: "Pro" };
+  }
+  if (sub === "free" || tier === "default_claude_ai") {
+    return { kind: "free", label: "Free" };
+  }
+  const raw = subscriptionType?.trim();
+  if (!raw) return null;
+  return {
+    kind: "other",
+    label: raw.charAt(0).toUpperCase() + raw.slice(1),
+  };
+}
+
 export interface PccRemoteProfile {
   /** Stable profile slug (a-z, 0-9, -, _). Maps to agentId `pcc-remote:<id>`. */
   id: string;
@@ -158,3 +223,88 @@ export const DEFAULT_PCC_REMOTE_SETTINGS: PccRemoteSettings = {
   binaryPath: "",
   profiles: [],
 };
+export interface PccRemotePerformanceSnapshot {
+  sampledAt: number;
+  platform: "Linux" | "Darwin";
+  architecture: string;
+  processor: string;
+  logicalCores: number;
+  cpuPercent: number;
+  memory: { usedBytes: number; totalBytes: number };
+  storage: { usedBytes: number; totalBytes: number };
+  processes: { pid: number; name: string; cpuPercent: number; memoryBytes: number }[];
+}
+
+export type PccRemotePerformanceResult =
+  | { ok: true; snapshot: PccRemotePerformanceSnapshot }
+  | { ok: false; error: "profile_unavailable" | "ssh_failed" | "unsupported_platform" | "invalid_sample" };
+
+export interface PccRemoteClaudeQuotaWindow {
+  /** Utilization percentage (0..100). */
+  utilization: number;
+  /** ISO 8601 UTC reset timestamp, or null when omitted by upstream. */
+  resetsAt: string | null;
+}
+
+export interface PccRemoteClaudeExtraUsage {
+  isEnabled: boolean;
+  utilization: number | null;
+  usedCredits: number | null;
+  monthlyLimit: number | null;
+}
+
+export interface PccRemoteClaudeQuota {
+  fiveHour: PccRemoteClaudeQuotaWindow | null;
+  sevenDay: PccRemoteClaudeQuotaWindow | null;
+  sevenDaySonnet: PccRemoteClaudeQuotaWindow | null;
+  sevenDayOpus: PccRemoteClaudeQuotaWindow | null;
+  extraUsage: PccRemoteClaudeExtraUsage | null;
+}
+
+export type PccRemoteClaudeQuotaStatus =
+  | "ok"
+  | "custom_gateway"
+  | "not_oauth"
+  | "missing_credentials"
+  | "token_expired"
+  | "rate_limited"
+  | "request_failed";
+
+export interface PccRemoteClaudeDailyUsage {
+  date: string;
+  tokens: number;
+  count: number;
+}
+
+export interface PccRemoteClaudeActivity {
+  totalTokens: number;
+  peakDayTokens: number;
+  currentStreak: number;
+  days: PccRemoteClaudeDailyUsage[];
+}
+
+export interface PccRemoteClaudeAccountSnapshot {
+  sampledAt: number;
+  loggedIn: boolean;
+  authMethod: string | null;
+  apiProvider: string | null;
+  email: string | null;
+  orgName: string | null;
+  subscriptionType: string | null;
+  /** Fine-grained OAuth rate-limit tier from remote credentials/profile (e.g. default_claude_max_20x). */
+  rateLimitTier: string | null;
+  /** Non-secret hostname of a custom ANTHROPIC_BASE_URL when configured on the remote host. */
+  customGatewayHost: string | null;
+  quotaStatus: PccRemoteClaudeQuotaStatus;
+  quota: PccRemoteClaudeQuota | null;
+  /** Daily token activity aggregated strictly on the remote host from ~/.claude/projects/*.jsonl. */
+  activity: PccRemoteClaudeActivity | null;
+}
+
+export interface PccRemoteClaudeAccountRequestOptions {
+  forceRefresh?: boolean;
+}
+
+export type PccRemoteClaudeAccountResult =
+  | { ok: true; snapshot: PccRemoteClaudeAccountSnapshot }
+  | { ok: false; error: "profile_unavailable" | "ssh_failed" | "claude_missing" | "invalid_sample" };

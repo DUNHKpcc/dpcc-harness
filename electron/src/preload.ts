@@ -479,6 +479,9 @@ contextBridge.exposeInMainWorld("claude", {
   },
   pccRemote: {
     getStatus: () => ipcRenderer.invoke("pcc-remote:get-status"),
+    getPerformance: (profileId: string) => ipcRenderer.invoke("pcc-remote:performance", profileId),
+    getClaudeAccount: (profileId: string, options?: unknown) =>
+      ipcRenderer.invoke("pcc-remote:claude-account", profileId, options),
     saveSettings: (settings: unknown) => ipcRenderer.invoke("pcc-remote:save-settings", settings),
     doctor: (request: unknown) => ipcRenderer.invoke("pcc-remote:doctor", request),
     provision: (request: unknown) => ipcRenderer.invoke("pcc-remote:provision", request),

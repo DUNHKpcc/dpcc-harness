@@ -18,8 +18,11 @@ import type { AccountConfig, AccountBalanceResult, AccountModelsResult, AccountO
 import type { AccountAuthActionResult, AccountAuthSnapshot } from "@shared/types/account-auth";
 import type { FilePreviewResult } from "@shared/types/file-preview";
 import type {
+  PccRemoteClaudeAccountRequestOptions,
+  PccRemoteClaudeAccountResult,
   PccRemoteDoctorRequest,
   PccRemoteDoctorResult,
+  PccRemotePerformanceResult,
   PccRemoteProvisionProgressEvent,
   PccRemoteProvisionRequest,
   PccRemoteProvisionResult,
@@ -462,6 +465,11 @@ declare global {
       };
       pccRemote: {
         getStatus: () => Promise<PccRemoteStatus>;
+        getPerformance: (profileId: string) => Promise<PccRemotePerformanceResult>;
+        getClaudeAccount: (
+          profileId: string,
+          options?: PccRemoteClaudeAccountRequestOptions,
+        ) => Promise<PccRemoteClaudeAccountResult>;
         saveSettings: (
           settings: PccRemoteSettings,
         ) => Promise<{ ok: true; status: PccRemoteStatus } | { ok: false; error: string }>;

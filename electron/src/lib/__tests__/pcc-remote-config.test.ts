@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { execFileSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -14,8 +15,63 @@ import {
   resolvePccRemoteBinary,
   runPccRemoteDoctor,
 } from "../pcc-remote-config";
+import { parsePccRemotePerformance, PCC_REMOTE_PERFORMANCE_SCRIPT } from "../pcc-remote-performance";
 
 const tempDirs: string[] = [];
+
+describe("PCC Remote performance sampling", () => {
+  it("validates the sample and bounds the process list without exposing SSH banners", () => {
+    const rows = Array.from({ length: 6 }, (_, index) =>
+      ["PCC_PERF_PROCESS", 50 + index, 130 - index, 65536, "Test Worker"].join("\t"),
+    );
+    const result = parsePccRemotePerformance([
+      "SSH welcome banner",
+      ["PCC_PERF_V1", "Linux", "aarch64", "Example CPU", 4, 22.5, 512, 1024, 8192, 16384].join("\t"),
+      "PCC_PERF_PROCESS\tnot-a-pid\t100\t1024\tignored",
+      ...rows,
+    ].join("\n"));
+
+    expect(result).toMatchObject({
+      ok: true,
+      snapshot: {
+        platform: "Linux", cpuPercent: 22.5, logicalCores: 4,
+        memory: { usedBytes: 512, totalBytes: 1024 },
+        storage: { usedBytes: 8192, totalBytes: 16384 },
+      },
+    });
+    if (!result.ok) throw new Error("Expected a parsed sample");
+    expect(result.snapshot.processes).toHaveLength(5);
+    expect(result.snapshot.processes[0]).toEqual({ pid: 50, name: "Test Worker", cpuPercent: 130, memoryBytes: 65536 });
+  });
+
+  it("reports unsupported hosts and rejects missing or zero capacity samples", () => {
+    expect(parsePccRemotePerformance("PCC_PERF_UNSUPPORTED\n")).toEqual({ ok: false, error: "unsupported_platform" });
+    expect(parsePccRemotePerformance("unrelated output")).toEqual({ ok: false, error: "invalid_sample" });
+    const invalid = ["PCC_PERF_V1", "Linux", "aarch64", "CPU", 4, 22, 0, 0, 8192, 16384].join("\t");
+    expect(parsePccRemotePerformance(invalid)).toEqual({ ok: false, error: "invalid_sample" });
+  });
+
+  it.runIf(process.platform === "darwin" || process.platform === "linux")(
+    "reads and parses a sample with the local POSIX system tools",
+    () => {
+      const output = execFileSync("sh", ["-s"], {
+        input: PCC_REMOTE_PERFORMANCE_SCRIPT,
+        encoding: "utf8",
+        timeout: 10_000,
+      });
+      const result = parsePccRemotePerformance(output);
+      expect(result).toMatchObject({
+        ok: true,
+        snapshot: { platform: process.platform === "darwin" ? "Darwin" : "Linux" },
+      });
+      if (!result.ok) throw new Error("Expected a successful local sample");
+      expect(result.snapshot.logicalCores).toBeGreaterThan(0);
+      expect(result.snapshot.processes.length).toBeGreaterThan(0);
+      expect(result.snapshot.processes.length).toBeLessThanOrEqual(5);
+    },
+    12_000,
+  );
+});
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {

@@ -81,7 +81,7 @@ rules:
     pattern-regex: >-
       (?m)^\s*(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["'](?:react(?:/[^"']*)?|react-dom(?:/[^"']*)?|@/(?:[^"']*)|(?:\.\./)+src(?:/[^"']*)?)["']
 
-  # ── Pi-First & Credential Red Lines ──
+  # ── Bundled Pi Runtime & Credential Protection ──
 
   - id: harnss-no-system-path-pi-spawn
     message: >-
@@ -110,25 +110,6 @@ rules:
           metavariable: $CMD
           regex: >-
             ^["'`](?:pi|pi\.cmd|pi-acp|pi-acp\.cmd|npx|npx\.cmd)(?:\s.*)?["'`]$
-
-  - id: harnss-no-retired-live-runtime-imports
-    message: >-
-      Harnss is Pi-first. Do not reintroduce retired Claude SDK, Claude Code, or Codex live
-      runtime packages. Build live Agent capabilities on the bundled ACP/Pi path instead.
-    severity: ERROR
-    languages:
-      - typescript
-      - javascript
-    paths:
-      include:
-        - /electron/src/
-        - /src/
-        - /shared/
-      exclude:
-        - "**/*.test.*"
-        - "**/__tests__/**"
-    pattern-regex: >-
-      (?m)^\s*(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["'](?:@anthropic-ai/claude-agent-sdk|@anthropic-ai/claude-code|@openai/codex-sdk|codex-app-server)(?:/[^"']*)?["']
 
   - id: harnss-no-credentials-in-localstorage
     message: >-

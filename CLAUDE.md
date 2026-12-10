@@ -1,6 +1,6 @@
 # Harnss
 
-Open-source desktop client for the Agent Client Protocol. Pi is the only built-in live Agent and runs through the pinned Pi/`pi-acp`/`pi-mcp-adapter` runtime shipped with PccAgent; custom ACP agents remain supported. Historical Claude/Codex sessions are readable and manageable, but their runtimes are not started or resumed.
+Open-source desktop client for the Agent Client Protocol. PccAgent supports bundled Pi, PCC Remote over SSH, and custom ACP agents. Imported Claude/Codex sessions are managed as historical records.
 
 > For full directory trees, IPC catalogs, hook inventories, and subsystem details, see [docs/architecture-reference.md](docs/architecture-reference.md).
 
@@ -8,18 +8,15 @@ Open-source desktop client for the Agent Client Protocol. Pi is the only built-i
 
 Always reply to the user in Chinese (Simplified). Keep code, identifiers, API names, file paths, and established English technical terms (e.g. Electron, IPC, gateway) in their original form — do not translate them. Code comments follow the surrounding file's existing style.
 
-## Product Direction: Pi First
+## Agent Runtime Policy
 
-Pi is the long-term built-in Agent and the default target for all new agent-facing development:
-
-- Build new live Agent capabilities on the ACP/Pi path first. Do not add, restore, or silently reuse Claude SDK, Claude Code, Codex RPC, or Codex app-server runtime branches.
-- Keep custom ACP agents supported through generic ACP contracts. Gate Pi-specific behavior only by the complete protected built-in identity (`id`, `engine`, `builtIn`, `registryId`), never by display name, binary name, or partial registry match.
+- Use shared ACP contracts for capabilities common to live agents. Scope runtime-specific behavior to the corresponding integration. Gate Pi-specific behavior by the complete protected built-in identity (`id`, `engine`, `builtIn`, `registryId`).
 - Treat historical Claude/Codex sessions strictly as read-only legacy records (read, search, export, rename, pin, delete). They must never start, resume, authenticate, receive prompts, or supply live configuration.
 - The protected built-in Pi must use the pinned bundled offline runtime (`electron/src/lib/bundled-pi-runtime.ts`, `pi-acp-config.ts`). Never resolve system `pi`, `pi-acp`, `node`, or `npx`, and never download a runtime on first use. On macOS, launch Node workloads through the headless `LSUIElement` Electron Helper.
 - Preserve lazy Pi lifecycle semantics: drafts and dormant sessions render cached config immediately, slash commands preload without starting Pi, and the child process starts or revives only on the first real prompt. Live ACP results then replace stale cache values.
-- Route new Skill and MCP installation behavior to Pi. Managed Skills live under project/global `.agents/skills` and pass via explicit `--skill` (never `--approve`). MCP changes restart built-in Pi with a fresh per-launch `0600` isolated adapter config.
-- Use the official Pi logo for every Pi identity surface. Do not introduce Claude/Codex branding in active-session UI, settings, onboarding, or current product docs except where explicitly describing legacy data.
-- Runtime changes require focused unit tests plus real bundled ACP/Pi child integration coverage. Changes to startup, revival, persistence, MCP, or process ownership also require Electron recovery E2E coverage.
+- For Pi, managed Skills live under project/global `.agents/skills` and pass via explicit `--skill` (never `--approve`). MCP changes restart built-in Pi with a fresh per-launch `0600` isolated adapter config.
+- Use the official Pi logo for Pi identity surfaces.
+- Runtime changes require focused unit tests and integration coverage for the affected runtime, including real bundled ACP/Pi child coverage for Pi. Changes to startup, revival, persistence, MCP, or process ownership also require Electron recovery E2E coverage.
 
 ## Delegation Rule
 
@@ -33,7 +30,7 @@ Architectural rules are enforced mechanically rather than by prose alone. Never 
   - `tsconfig.shared.json` (`pnpm typecheck:shared`): `shared/` is pure ES2023 (`types: []`, zero Node/Electron/DOM/React).
   - `tsconfig.renderer.json` (`pnpm typecheck:renderer`): `src/` production code is DOM-only (explicit renderer types, zero `@types/node`).
   - `electron/tsconfig.json` (`pnpm typecheck:electron`): `electron/src/` is Node/Electron-only (zero DOM/React).
-- **Static guardrails (`.semgrep.yml` + `pnpm semgrep:test`)**: fail-closed rules with built-in repair messages enforce cross-process import boundaries, ban system-PATH `pi`/`pi-acp`/`npx` spawns, ban retired Claude/Codex runtime imports, block credentials in renderer `localStorage`, forbid `as any` / `: any` / `@ts-ignore` / silent empty `catch {}`, and ban `content-visibility: auto`.
+- **Static guardrails (`.semgrep.yml` + `pnpm semgrep:test`)**: fail-closed rules with built-in repair messages enforce cross-process import boundaries, ban system-PATH `pi`/`pi-acp`/`npx` spawns, block credentials in renderer `localStorage`, forbid `as any` / `: any` / `@ts-ignore` / silent empty `catch {}`, and ban `content-visibility: auto`.
 - **Shared Zod & IPC parity contracts (`shared/contracts/`)**:
   - `shared/contracts/acp-schemas.ts` defines Zod v4 schemas tied at compile time (`satisfies`) to `shared/types/acp.ts` and DPCC model context window bounds.
   - `shared/contracts/__tests__/ipc-contract-parity.test.ts` verifies 100% parity between `electron/src/preload.ts` (`ipcRenderer.invoke`/`send` + all nested `window.claude` APIs), `electron/src/` (`ipcMain.handle`/`on`), and `src/types/window.d.ts`.
@@ -41,7 +38,7 @@ Architectural rules are enforced mechanically rather than by prose alone. Never 
   - `pnpm verify:fast` (`pnpm workflow:review -- --fast`): iteration gate (doctor, workflow + Semgrep self-tests, Pi reference & benchmark, unit/contract tests, all 4 tsconfigs, Semgrep scan, diff check).
   - `pnpm verify` (`pnpm workflow:review -- --full`): full pre-completion gate (adds build, docs check, test-map check, real bundled Pi integration, Electron recovery E2E, isolated Pi runtime doctor). Never packages locally; Linux packaging and packaged smoke run in `.github/workflows/quality.yml`.
 
-## Pi-First Development Workflow
+## Agent Development Workflow
 
 For non-trivial work, use the checked-in `harnss-agent-workflow` Skill and `scripts/agent-workflow/`:
 
@@ -87,8 +84,6 @@ For non-trivial work, use the checked-in `harnss-agent-workflow` Skill and `scri
 ## Reference Documentation
 
 - Architecture & IPC catalog: [docs/architecture-reference.md](docs/architecture-reference.md)
-- Pi-only runtime design: `docs/superpowers/specs/2026-08-27-pi-only-agent-runtime-design.md`
-- Pi-only implementation: `docs/superpowers/specs/2026-08-27-pi-only-agent-runtime-implementation.md`
 - Pi ACP reliability contract: `docs/superpowers/specs/2026-08-27-pi-acp-reliability-repair-implementation.md`
 - Bundled version manifest: `scripts/pi-runtime-versions.json`
 - ACP SDK / spec: `docs/typescript-sdk-main/`, `docs/agent-client-protocol-main/`

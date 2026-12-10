@@ -38,7 +38,7 @@ export type PiModelCacheRefreshResult =
       skipped?: boolean;
     };
 
-/** Stable identity of the only built-in runtime in Pi-only builds. */
+/** Stable identity of the bundled Pi runtime. */
 export const BUILTIN_PI_AGENT_ID = "pi-acp" as const;
 
 /** Renderer-safe token for Pi's official compact badge. */

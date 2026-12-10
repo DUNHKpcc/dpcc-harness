@@ -197,9 +197,8 @@ Output the release URL when done so the user can verify.
 - **Never skip reading the full diff** in Step 1. Every line matters.
 - Do not add a synthetic `Co-Authored-By` trailer. Preserve a real existing
   trailer only when the user explicitly asks for it.
-- Pi is the only built-in live Agent. Release notes must not describe
-  Claude/Codex runtime support as current functionality; mention those names
-  only for legacy-session compatibility or migration.
+- Describe the Agent capabilities verified for the release, including how users
+  access them and which platforms support them.
 - Repo: `https://github.com/DUNHKpcc/dpcc-harness`
 - Main branch: `master`
 - Changelog URL format: `https://github.com/DUNHKpcc/dpcc-harness/compare/v{prev}...v{current}`

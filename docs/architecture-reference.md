@@ -78,7 +78,7 @@ Every `ipcRenderer.invoke` / `ipcRenderer.send` channel in `electron/src/preload
 - **Terminal (`terminal:*`)**: space-scoped `node-pty` lifecycle (`create`, `write`, `resize`, `snapshot`, `list`, `destroy`, `destroy-space`; events `terminal:data`, `terminal:exit`).
 - **App Settings (`settings:*`)**: `settings:get` / `settings:set` backed by mtime-checked `electron/src/lib/app-settings.ts`.
 - **Git (`git:*`)**: discover-repos, status, log, diff, stage/unstage, discard, commit, branches, checkout, create-branch, worktrees, push/pull/fetch, ACP utility commit message generation.
-- **MCP (`mcp:*`) & Plugins (`plugins:*`)**: per-project MCP server CRUD, loopback OAuth flow, connectivity probe, Pi-first Skill/Package/MCP catalog installation.
+- **MCP (`mcp:*`) & Plugins (`plugins:*`)**: per-project MCP server CRUD, loopback OAuth flow, connectivity probe, and Skill/Package/MCP catalog installation for bundled Pi.
 - **Account & Auth (`account:*`, `account-auth:*`)**: OS secure credential storage (`account-credential-store.ts`), balance/usage/models queries, desktop auth v2 flow.
 - **Jira (`jira:*`) & WeChat (`wechat:*`)**: Jira OAuth board/issue management; WeChat bridge routed through `pi-acp-adapter.ts`.
 

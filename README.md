@@ -27,20 +27,20 @@
 
 ---
 
-PccAgent 是一个跨平台桌面应用，让你在**同一个界面**里运行、管理 Pi 与自定义 ACP agent。新建会话统一使用 ACP；升级后仍可查看和管理历史 Claude/Codex 会话，但不会重新启动已移除的旧 runtime。
+PccAgent 是一个跨平台桌面应用，让你在**同一个界面**里运行、管理 Pi、PCC Remote 与自定义 ACP Agent。新建会话使用 ACP。导入的 Claude/Codex 会话可作为历史记录查看和管理。
 
 内置 Pi 默认通过 **DPCC API 网关**调用上游能力：使用浏览器登录并授权当前设备即可开始，余额、模型、用量统计一目了然。Custom ACP agent 则按各自定义和凭据运行。
 
 **为什么选择 PccAgent？**
 
 - **由 DPCC API 驱动。** 浏览器授权连接当前设备，Pi 通过 ACP 使用可用的上游模型，应用内查看余额、模型和 Token 用量。
-- **一个应用，统一协议。** Pi 与自定义 ACP agent 可以并排运行，切换工作区时保留会话上下文。
+- **一个应用，统一协议。** Pi、PCC Remote 与自定义 ACP Agent 可以并排运行，切换工作区时保留会话上下文。
 - **看清 AI 在做什么。** 工具调用渲染为可交互卡片，带词级 diff、语法高亮和内联 bash 输出 —— 而不是一堆原始 JSON。
 - **你的工作区，你做主。** 内置终端、浏览器、git、MCP 服务器和文件面板，全部按项目隔离，并在工作时保持常开。
 
 ### 项目方向
 
-Pi 是 PccAgent 唯一内置并持续演进的 live Agent。后续新增的 model、thinking、permission、tool、Skill、MCP、session recovery 和进程管理能力，默认先完整适配 Pi，并通过通用 ACP contract 向 custom ACP agent 开放。项目不会恢复 Claude Code 或 Codex 的 live runtime；相关名称只会出现在历史会话兼容、迁移说明和归档文档中。
+PccAgent 使用通用 ACP contract 实现会话、工具调用和权限等共享能力。各 Agent 的专属配置和行为由对应的集成管理。
 
 ---
 
@@ -89,9 +89,9 @@ PccAgent 的 Pi 会话通过 **DPCC API 网关**获取上游能力。应用不�
 
 ## 功能特性
 
-### Pi 与 ACP 会话
+### ACP 会话
 
-Pi 是唯一内置 Agent，通过 `pi-acp` 和 ACP 运行。自定义 ACP agent 仍可安装和并行使用；每个会话拥有独立的状态、历史和上下文。
+Pi 通过随包提供的 `pi-acp` 运行。配置 PCC Remote 后，可通过 SSH 连接远端 Claude Code。也可以安装自定义 ACP Agent。每个会话拥有独立的状态、历史和上下文。
 
 ### 丰富的工具可视化
 

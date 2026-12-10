@@ -96,10 +96,11 @@ export function verifySemgrepRules() {
 
     writeFixture(
       fixtureDir,
-      "electron/src/bad-retired.ts",
+      "electron/src/good-runtime-imports.ts",
       [
         'import { query } from "@anthropic-ai/claude-agent-sdk";',
-        "export const retired = query;",
+        'import { Codex } from "@openai/codex-sdk";',
+        "export { query, Codex };",
       ].join("\n"),
     );
 
@@ -222,7 +223,6 @@ export function verifySemgrepRules() {
       ["harnss-shared-no-runtime-imports", "shared/bad-shared.ts"],
       ["harnss-electron-no-renderer-imports", "electron/src/bad-electron.ts"],
       ["harnss-no-system-path-pi-spawn", "electron/src/bad-pi-spawn.ts"],
-      ["harnss-no-retired-live-runtime-imports", "electron/src/bad-retired.ts"],
       ["harnss-no-credentials-in-localstorage", "src/bad-storage.ts"],
       ["harnss-no-explicit-any", "src/bad-escape.ts"],
       ["harnss-no-ts-ignore", "src/bad-escape.ts"],
@@ -242,6 +242,7 @@ export function verifySemgrepRules() {
       "src/good-renderer.ts",
       "src/__tests__/allowed-test.test.ts",
       "electron/src/good-main.ts",
+      "electron/src/good-runtime-imports.ts",
       "shared/good-shared.ts",
     ];
 

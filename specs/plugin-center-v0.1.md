@@ -1,6 +1,6 @@
 # Plugin Center v0.1
 
-Status: Implemented; runtime targets amended for the Pi-first product direction
+Status: Implemented
 
 ## Goal
 
@@ -16,12 +16,10 @@ The first release covers:
 
 ## Runtime Target Policy
 
-Pi is the only built-in live Agent and the default target for all new Plugin
-Center behavior. New Skill installs and project MCP activation must work with
-the bundled Pi ACP runtime first. Generic custom ACP support may reuse the same
-contracts, but the Plugin Center must not create or restore Claude Code or
-Codex runtime paths. Historical Claude/Codex manifests are compatibility input
-for safe migration and removal only.
+The bundled Pi ACP integration supports managed Skill installs and project MCP
+activation. Other ACP integrations can use the shared contracts where supported.
+Historical Claude/Codex manifests are compatibility input for migration and
+removal.
 
 ## Source Policy
 

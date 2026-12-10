@@ -1,16 +1,15 @@
 ---
 name: harnss-agent-workflow
-description: Run the clean-clone, fail-closed, Pi-first Harnss development workflow with pinned Pi source references, deterministic retrieval, evidence, tests, Semgrep, Serena, and code-review-graph.
+description: Run the clean-clone, fail-closed Harnss development workflow with pinned Pi source references, deterministic retrieval, evidence, tests, Semgrep, Serena, and code-review-graph.
 ---
 
-# Harnss Pi-first Agent Workflow
+# Harnss Agent Workflow
 
 ## Purpose
 
 Use this skill for non-trivial Harnss development, review, debugging, or
-handoff work. Pi is the only built-in live Agent, so agent-facing investigation
-must start from the protected bundled Pi/ACP path rather than from historical
-Claude or Codex runtime assumptions.
+handoff work. Start with the implementation, contracts, and tests for the
+affected runtime. Use the pinned Pi sources when investigating bundled Pi.
 
 This is a Codex-led workflow. Codex owns architecture, edits, verification, and
 the final report. Serena, code-review-graph, Semgrep, Pi reference queries, and

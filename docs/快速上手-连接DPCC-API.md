@@ -9,7 +9,7 @@ macOS：🔗[macOS arm64 压缩包](https://dpccgaming.xyz/harnss/updates/PccAge
 
 PccAgent 的 Pi 会话通过 **DPCC API 网关**获取上游能力。首次启动时，通过系统浏览器登录并授权当前设备即可，无需手工复制 API 密钥。
 
-> Pi 是 PccAgent 唯一内置的 live Agent。锁定版本的 `pi`、`pi-acp` 和 MCP adapter 随安装包提供，可离线启动；无需另行安装，也不会调用系统 PATH 中的同名命令。用户自行安装的 Pi 只有在以不同 Agent ID 配置为 custom ACP Agent 时才会使用。
+> PccAgent 的内置 Pi 使用随安装包提供的锁定版本 `pi`、`pi-acp` 和 MCP adapter，可离线启动。要使用自行安装的 Pi，可以用不同的 Agent ID 将它配置为自定义 ACP Agent。
 
 ---
 

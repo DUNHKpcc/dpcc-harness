@@ -391,6 +391,28 @@
         "shared/contracts/__tests__/acp-schemas.test.ts",
         "shared/contracts/__tests__/ipc-contract-parity.test.ts"
       ]
+    },
+    {
+      "contract": "pcc-remote-multi-profile-integration",
+      "sources": [
+        "shared/types/pcc-remote.ts",
+        "shared/contracts/pcc-remote-schema.ts",
+        "electron/src/lib/pcc-remote-config.ts",
+        "electron/src/ipc/pcc-remote.ts",
+        "electron/src/preload.ts",
+        "src/types/window.d.ts",
+        "src/components/PccRemoteLogo.tsx",
+        "src/components/settings/PccRemoteConfigPanel.tsx",
+        "src/components/settings/AgentSettings.tsx",
+        "electron-builder.config.js",
+        "scripts/bundle-pcc-remote.mjs"
+      ],
+      "tests": [
+        "shared/contracts/__tests__/pcc-remote-schema.test.ts",
+        "shared/contracts/__tests__/ipc-contract-parity.test.ts",
+        "electron/src/lib/__tests__/pcc-remote-config.test.ts",
+        "electron/src/lib/__tests__/electron-builder-config.test.ts"
+      ]
     }
   ]
 }

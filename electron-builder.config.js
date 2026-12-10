@@ -45,6 +45,36 @@ function stripForeignPortableGitResources(resourcesDir, context) {
   }
 }
 
+function pccRemoteTargetForBuild(platformName, archEnum) {
+  const platform = platformName === "mas" ? "darwin" : platformName;
+  // electron-builder Arch enum: 0 = ia32, 1 = x64, 2 = armv7l, 3 = arm64, 4 = universal
+  const arch = archEnum === 3 ? "arm64" : archEnum === 1 ? "x64" : null;
+  if (!arch) return null;
+  if (platform === "darwin" && arch === "arm64") return "darwin-arm64";
+  if (platform === "win32" && (arch === "x64" || arch === "arm64")) return `win32-${arch}`;
+  if (platform === "linux" && (arch === "x64" || arch === "arm64")) return `linux-${arch}`;
+  return null;
+}
+
+function stripForeignPccRemoteResources(resourcesDir, context) {
+  const pccRemoteDir = path.join(resourcesDir, "pcc-remote");
+  if (!fs.existsSync(pccRemoteDir)) return;
+
+  const wantTarget = pccRemoteTargetForBuild(context.electronPlatformName, context.arch);
+  if (!wantTarget) {
+    console.log("  • afterPack: stripping PCC Remote binary from unsupported target");
+    fs.rmSync(pccRemoteDir, { recursive: true, force: true });
+    return;
+  }
+
+  for (const entry of fs.readdirSync(pccRemoteDir)) {
+    if (entry !== wantTarget) {
+      console.log(`  • afterPack: stripping non-target PCC Remote ${entry}`);
+      fs.rmSync(path.join(pccRemoteDir, entry), { recursive: true, force: true });
+    }
+  }
+}
+
 function removeMatchingFiles(rootDir, shouldRemove) {
   if (!fs.existsSync(rootDir)) return;
   const stack = [rootDir];
@@ -141,6 +171,14 @@ function extraResourcesConfig() {
     });
   }
 
+  if (fs.existsSync(path.join(__dirname, "build", "pcc-remote"))) {
+    resources.push({
+      from: "build/pcc-remote",
+      to: "pcc-remote",
+      filter: ["**/*"],
+    });
+  }
+
   return resources;
 }
 
@@ -150,6 +188,7 @@ async function afterPackHook(context) {
     : path.join(context.appOutDir, "resources");
 
   stripForeignPortableGitResources(resourcesDir, context);
+  stripForeignPccRemoteResources(resourcesDir, context);
   const unpackedRoot = path.join(resourcesDir, "app.asar.unpacked");
 
   const asarPath = path.join(resourcesDir, "app.asar");
@@ -367,6 +406,8 @@ if (process.env.NODE_ENV === "test" || process.env.VITEST) {
     value: {
       portableGitTargetForBuild,
       stripForeignPortableGitResources,
+      pccRemoteTargetForBuild,
+      stripForeignPccRemoteResources,
       pruneNodePtyForWindowsX64,
       pruneOnnxRuntimeForWindowsX64,
       pruneSharpForWindowsX64,

@@ -372,4 +372,20 @@ describe("electron-builder config", () => {
       env: { ...process.env, NODE_ENV: "production", VITEST: "" },
     }).trim()).toBe("false");
   });
+
+  it("keeps only the active target binary when stripping bundled PCC Remote resources", async () => {
+    const config = await import("../../../../electron-builder.config.js");
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "pcc-remote-pack-test-"));
+    tempDirs.push(root);
+    for (const target of ["darwin-arm64", "win32-x64", "linux-x64"]) {
+      fs.mkdirSync(path.join(root, "pcc-remote", target), { recursive: true });
+    }
+
+    config.__test.stripForeignPccRemoteResources(root, {
+      electronPlatformName: "darwin",
+      arch: 3,
+    });
+
+    expect(fs.readdirSync(path.join(root, "pcc-remote"))).toEqual(["darwin-arm64"]);
+  });
 });

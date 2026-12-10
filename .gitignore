@@ -28,3 +28,7 @@ public/vendor/
 
 # Added by code-review-graph
 .code-review-graph/
+
+# Local third-party ACP agents (Bun-managed, kept separate from pnpm workspace)
+/vendor/cc-remote/
+/build/pcc-remote/

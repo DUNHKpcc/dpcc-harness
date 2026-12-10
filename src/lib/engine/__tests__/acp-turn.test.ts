@@ -196,4 +196,69 @@ describe("ACP turn outcome", () => {
       failureStatus: "persistence_failed",
     });
   });
+
+  it("surfaces non-retryable Pi upstream errors hidden behind end_turn", () => {
+    const authFailure = classifyAcpTurn({
+      stopReason: "end_turn",
+      isPi: true,
+      adapterVersion: "0.0.33",
+      observation: { retryNoticeCount: 0, meaningfulTextLength: 0 },
+      piTerminalError: "401 Unauthorized: Invalid API key",
+    });
+    expect(authFailure).toEqual({
+      status: "failed",
+      error: {
+        code: "pi_upstream_error",
+        message: "401 Unauthorized: Invalid API key",
+        source: "upstream",
+        stage: "prompt",
+        retryable: false,
+        httpStatus: 401,
+        category: "auth",
+        recoveryAction: "reauthenticate",
+        failureStatus: "failed_before_completion",
+      },
+    });
+
+    const quotaFailure = classifyAcpTurn({
+      stopReason: "end_turn",
+      isPi: true,
+      adapterVersion: "0.0.33",
+      observation: { retryNoticeCount: 0, meaningfulTextLength: 0 },
+      piTerminalError: "402 Payment Required: Insufficient balance",
+    });
+    expect(quotaFailure).toMatchObject({
+      status: "failed",
+      error: {
+        code: "pi_upstream_error",
+        message: "402 Payment Required: Insufficient balance",
+        source: "upstream",
+        httpStatus: 402,
+        retryable: true,
+        recoveryAction: "retry",
+        failureStatus: "failed_before_completion",
+      },
+    });
+  });
+
+  it("prefers Pi terminal error details when automatic retries are exhausted", () => {
+    const outcome = classifyAcpTurn({
+      stopReason: "end_turn",
+      isPi: true,
+      adapterVersion: "0.0.33",
+      observation: { retryNoticeCount: 3, meaningfulTextLength: 0 },
+      piTerminalError: "429 Too Many Requests: model quota exhausted",
+    });
+    expect(outcome).toMatchObject({
+      status: "failed",
+      error: {
+        code: "pi_retry_exhausted",
+        message: "429 Too Many Requests: model quota exhausted",
+        source: "upstream",
+        httpStatus: 429,
+        retryable: true,
+        recoveryAction: "retry",
+      },
+    });
+  });
 });

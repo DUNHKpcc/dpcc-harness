@@ -21,6 +21,12 @@ export interface PiAcpTurnSnapshot {
   startsAtLineBoundary: boolean;
 }
 
+export interface PiAcpTurnTelemetry {
+  usage?: UtilityRequestUsage;
+  /** Terminal upstream/provider error recorded on the final assistant message in this turn. */
+  terminalError?: string;
+}
+
 interface PiUsageAccumulator {
   currentModel?: string;
   turnModel?: string;
@@ -32,6 +38,7 @@ interface PiUsageAccumulator {
   costUSD: number;
   hasUsage: boolean;
   sawEligibleEntry: boolean;
+  terminalError?: string;
 }
 
 function defaultSessionMapPath(): string {
@@ -132,6 +139,17 @@ function addEntry(
       accumulator.currentModel = model;
       accumulator.turnModel = model;
     }
+    const stopReason = typeof entry.message.stopReason === "string"
+      ? entry.message.stopReason.trim().toLowerCase()
+      : undefined;
+    if (stopReason === "error") {
+      const errorMessage = typeof entry.message.errorMessage === "string"
+        ? entry.message.errorMessage.trim()
+        : "";
+      accumulator.terminalError = errorMessage || "Pi upstream request failed.";
+    } else if (stopReason !== "aborted") {
+      accumulator.terminalError = undefined;
+    }
   }
 
   const usage = usageForEntry(entry);
@@ -171,6 +189,20 @@ function resultFromAccumulator(accumulator: PiUsageAccumulator): UtilityRequestU
   };
 }
 
+function telemetryFromAccumulator(accumulator: PiUsageAccumulator): PiAcpTurnTelemetry | undefined {
+  if (!accumulator.sawEligibleEntry) {
+    return undefined;
+  }
+  const usage = resultFromAccumulator(accumulator);
+  if (!usage && !accumulator.terminalError) {
+    return undefined;
+  }
+  return {
+    ...(usage ? { usage } : {}),
+    ...(accumulator.terminalError ? { terminalError: accumulator.terminalError } : {}),
+  };
+}
+
 function parseLine(
   accumulator: PiUsageAccumulator,
   line: string,
@@ -186,15 +218,22 @@ function parseLine(
   }
 }
 
-export function parsePiAcpTurnUsage(
+export function parsePiAcpTurnTelemetry(
   jsonl: string,
   minimumTimestamp?: number,
-): UtilityRequestUsage | undefined {
+): PiAcpTurnTelemetry | undefined {
   const accumulator = createAccumulator();
   for (const line of jsonl.split(/\r?\n/)) {
     parseLine(accumulator, line, minimumTimestamp);
   }
-  return resultFromAccumulator(accumulator);
+  return telemetryFromAccumulator(accumulator);
+}
+
+export function parsePiAcpTurnUsage(
+  jsonl: string,
+  minimumTimestamp?: number,
+): UtilityRequestUsage | undefined {
+  return parsePiAcpTurnTelemetry(jsonl, minimumTimestamp)?.usage;
 }
 
 async function resolveSessionFile(sessionMapPath: string, acpSessionId: string): Promise<string | undefined> {
@@ -263,9 +302,9 @@ export async function capturePiAcpTurnSnapshot(
   }
 }
 
-export async function readPiAcpTurnUsage(
+export async function readPiAcpTurnTelemetry(
   snapshot: PiAcpTurnSnapshot,
-): Promise<UtilityRequestUsage | undefined> {
+): Promise<PiAcpTurnTelemetry | undefined> {
   try {
     const resolvedFile = snapshot.sessionFile
       ?? await resolveSessionFile(snapshot.sessionMapPath, snapshot.acpSessionId);
@@ -293,8 +332,14 @@ export async function readPiAcpTurnUsage(
       isFirstLine = false;
       parseLine(accumulator, line, minimumTimestamp);
     }
-    return resultFromAccumulator(accumulator);
+    return telemetryFromAccumulator(accumulator);
   } catch {
     return undefined;
   }
+}
+
+export async function readPiAcpTurnUsage(
+  snapshot: PiAcpTurnSnapshot,
+): Promise<UtilityRequestUsage | undefined> {
+  return (await readPiAcpTurnTelemetry(snapshot))?.usage;
 }

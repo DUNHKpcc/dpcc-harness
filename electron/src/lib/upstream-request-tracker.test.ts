@@ -4,7 +4,9 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   capturePiAcpTurnSnapshot,
+  parsePiAcpTurnTelemetry,
   parsePiAcpTurnUsage,
+  readPiAcpTurnTelemetry,
   readPiAcpTurnUsage,
 } from "./pi-acp-turn-usage";
 import { startUtilityRequest, type UtilityRequestEvent } from "./upstream-request-tracker";
@@ -241,6 +243,78 @@ describe("Pi ACP turn usage", () => {
         reasoningOutputTokens: 2,
         costUSD: 0,
       });
+    } finally {
+      await fs.promises.rm(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("extracts terminal assistant errorMessage and clears it if a later retry succeeds", async () => {
+    const failedOnly = parsePiAcpTurnTelemetry([
+      jsonLine({
+        type: "message",
+        timestamp: "2026-08-29T12:00:01.000Z",
+        message: {
+          role: "assistant",
+          provider: "dpcc",
+          model: "claude-sonnet-4-6",
+          stopReason: "error",
+          errorMessage: "401 Unauthorized: Invalid API key",
+        },
+      }),
+    ].join("\n"));
+    expect(failedOnly?.terminalError).toBe("401 Unauthorized: Invalid API key");
+
+    const retriedThenSucceeded = parsePiAcpTurnTelemetry([
+      jsonLine({
+        type: "message",
+        timestamp: "2026-08-29T12:00:01.000Z",
+        message: {
+          role: "assistant",
+          stopReason: "error",
+          errorMessage: "429 Too Many Requests",
+        },
+      }),
+      jsonLine({
+        type: "message",
+        timestamp: "2026-08-29T12:00:03.000Z",
+        message: {
+          role: "assistant",
+          provider: "dpcc",
+          model: "claude-sonnet-4-6",
+          stopReason: "stop",
+          usage: { input: 10, output: 5 },
+        },
+      }),
+    ].join("\n"));
+    expect(retriedThenSucceeded?.terminalError).toBeUndefined();
+    expect(retriedThenSucceeded?.usage?.inputTokens).toBe(10);
+
+    const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "harnss-pi-err-"));
+    try {
+      const sessionId = "pi-err-session";
+      const sessionFile = path.join(tempDir, "session.jsonl");
+      const sessionMapPath = path.join(tempDir, "session-map.json");
+      await fs.promises.writeFile(sessionFile, "", "utf8");
+      await fs.promises.writeFile(sessionMapPath, JSON.stringify({
+        version: 1,
+        sessions: { [sessionId]: { sessionId, cwd: tempDir, sessionFile } },
+      }), "utf8");
+      const snapshot = await capturePiAcpTurnSnapshot(sessionId, {
+        sessionMapPath,
+        now: () => Date.parse("2026-08-29T12:00:00.000Z"),
+      });
+      await fs.promises.appendFile(sessionFile, `${jsonLine({
+        type: "message",
+        timestamp: "2026-08-29T12:00:05.000Z",
+        message: {
+          role: "assistant",
+          stopReason: "error",
+          errorMessage: "402 Payment Required: Insufficient balance",
+        },
+      })}\n`, "utf8");
+
+      const telemetry = await readPiAcpTurnTelemetry(snapshot);
+      expect(telemetry?.terminalError).toBe("402 Payment Required: Insufficient balance");
     } finally {
       await fs.promises.rm(tempDir, { recursive: true, force: true });
     }

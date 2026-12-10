@@ -221,6 +221,7 @@ function failure(
       stage: options.stage ?? "settle",
       retryable: options.retryable ?? false,
       failureStatus: "failed_before_completion",
+      ...(options.category ? { category: options.category } : {}),
       ...(options.httpStatus !== undefined ? { httpStatus: options.httpStatus } : {}),
       ...(options.retryAfterMs !== undefined ? { retryAfterMs: options.retryAfterMs } : {}),
       ...(options.recoveryAction ? { recoveryAction: options.recoveryAction } : {}),
@@ -230,14 +231,16 @@ function failure(
 }
 
 function isLikelyUpstreamMessage(message: string): boolean {
-  return /\b(connection|network|provider|upstream|rate.?limit|timeout|unauthori[sz]ed|api key|quota|fetch|429)\b/i.test(message);
+  return /\b(connection|network|provider|upstream|rate.?limit|too many requests|timeout|timed out|unauthori[sz]ed|forbidden|authentication|api key|quota|balance|credit|billing|overloaded|bad gateway|service unavailable|context[_\s-]*(?:length|overflow|window)|fetch|400|401|402|403|404|429|500|502|503|504)\b/i.test(message);
 }
 
 function readHttpStatus(message: string | undefined): number | undefined {
   if (!message) return undefined;
-  const match = message.match(/\b(?:HTTP(?:\s+status)?|status(?:\s+code)?|error)\s*[:=]?\s*(\d{3})\b|\b(429)\b/i);
-  const status = Number(match?.[1] ?? match?.[2]);
-  return Number.isInteger(status) ? status : undefined;
+  const match = message.match(
+    /\b(?:HTTP(?:\s+status)?|status(?:\s+code)?|error)\s*[:=]?\s*(\d{3})\b|^\s*(4\d{2}|5\d{2})\b|\b(400|401|402|403|404|429|500|502|503|504)\b/i,
+  );
+  const status = Number(match?.[1] ?? match?.[2] ?? match?.[3]);
+  return Number.isInteger(status) && status >= 100 && status <= 599 ? status : undefined;
 }
 
 /** Convert an ACP response plus observed Pi events into the app-level outcome. */
@@ -247,6 +250,8 @@ export function classifyAcpTurn(input: {
   adapterVersion?: string;
   observation?: Partial<ACPTurnObservation>;
   stderrError?: unknown;
+  /** Terminal assistant error persisted by Pi in its session JSONL for this turn. */
+  piTerminalError?: unknown;
 }): ACPTurnOutcome {
   const observation: ACPTurnObservation = {
     ...createAcpTurnObservation(),
@@ -277,7 +282,10 @@ export function classifyAcpTurn(input: {
 
   const stderrMessage = input.stderrError === undefined
     ? undefined
-    : extractErrorMessage(input.stderrError);
+    : extractErrorMessage(input.stderrError).trim() || undefined;
+  const piTerminalErrorMessage = input.piTerminalError === undefined
+    ? undefined
+    : extractErrorMessage(input.piTerminalError).trim() || undefined;
   const structuredError = observation.structuredError;
   if (structuredError) {
     return { status: "failed", error: { ...structuredError, failureStatus: "failed_before_completion" } };
@@ -288,16 +296,40 @@ export function classifyAcpTurn(input: {
     && observation.meaningfulTextLength === 0;
 
   if (hasOnlyRetryDiagnostics) {
-    const httpStatus = readHttpStatus(stderrMessage);
+    const message = piTerminalErrorMessage || stderrMessage || "Pi upstream request failed after automatic retries.";
+    const httpStatus = readHttpStatus(message);
     return failure(
       "pi_retry_exhausted",
-      stderrMessage || "Pi upstream request failed after automatic retries.",
+      message,
       {
-        source: stderrMessage && isLikelyUpstreamMessage(stderrMessage) ? "upstream" : "pi",
+        source: (piTerminalErrorMessage || stderrMessage) && (httpStatus !== undefined || isLikelyUpstreamMessage(message))
+          ? "upstream"
+          : "pi",
         stage: "prompt",
         retryable: true,
         ...(httpStatus ? { httpStatus } : {}),
         recoveryAction: "retry",
+      },
+    );
+  }
+
+  if (input.isPi === true && piTerminalErrorMessage) {
+    const httpStatus = readHttpStatus(piTerminalErrorMessage);
+    const isAuth = httpStatus === 401
+      || httpStatus === 403
+      || /\b(unauthori[sz]ed|invalid api key|authentication|forbidden)\b/i.test(piTerminalErrorMessage);
+    const likelyUpstream = httpStatus !== undefined || isLikelyUpstreamMessage(piTerminalErrorMessage);
+    return failure(
+      likelyUpstream ? "pi_upstream_error" : "pi_runtime_error",
+      piTerminalErrorMessage,
+      {
+        source: likelyUpstream ? "upstream" : "pi",
+        stage: "prompt",
+        retryable: !isAuth,
+        ...(httpStatus ? { httpStatus } : {}),
+        ...(isAuth
+          ? { category: "auth" as const, recoveryAction: "reauthenticate" as const }
+          : { recoveryAction: "retry" as const }),
       },
     );
   }

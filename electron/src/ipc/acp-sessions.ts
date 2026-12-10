@@ -13,7 +13,7 @@ import {
 } from "../lib/upstream-request-tracker";
 import {
   capturePiAcpTurnSnapshot,
-  readPiAcpTurnUsage,
+  readPiAcpTurnTelemetry,
   type PiAcpTurnSnapshot,
 } from "../lib/pi-acp-turn-usage";
 import { getAgent } from "../lib/agent-registry";
@@ -1976,22 +1976,26 @@ export function register(getMainWindow: () => BrowserWindow | null): void {
             ),
             () => turnState.lastActivityAt,
           );
+          const piTelemetry = turnState.piUsageSnapshot
+            ? await readPiAcpTurnTelemetry(turnState.piUsageSnapshot)
+            : undefined;
+          const piTerminalError = piTelemetry?.terminalError
+            ? sanitizeAcpStderr(piTelemetry.terminalError)
+            : undefined;
           const outcome = classifyAcpTurn({
             stopReason: result.stopReason,
             isPi: session.isOfficialPi,
             adapterVersion: session.adapterVersion,
             observation: turnState.observation,
             stderrError: turnState.stderrError ?? session.lastStderrError,
+            piTerminalError,
           });
-          return { result, outcome };
+          return { result, outcome, piUsage: piTelemetry?.usage };
         } finally {
           if (session.currentTurn === turnState) session.currentTurn = undefined;
         }
       });
-      const { result, outcome } = settled;
-      const piUsage = turnState.piUsageSnapshot
-        ? await readPiAcpTurnUsage(turnState.piUsageSnapshot)
-        : undefined;
+      const { result, outcome, piUsage } = settled;
       const usage = mergeUtilityRequestUsage(
         utilityRequestUsageFromAcp(result.usage, getAcpSessionModel(sessionId)),
         piUsage,

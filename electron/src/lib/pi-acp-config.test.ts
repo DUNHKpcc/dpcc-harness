@@ -470,8 +470,19 @@ describe("Pi ACP config", () => {
   it("writes documented per-model thinking capabilities into the managed Pi catalog", async () => {
     mockFetchUpstreamModels.mockImplementation(async (_baseUrl: string, token: string) => ({
       models: token.endsWith("claude")
-        ? ["claude-opus-4-7", "glm-5.2", "kimi-k2.6"]
-        : ["gpt-5.6-sol", "gpt-image-2"],
+        ? [
+          "claude-opus-4-7",
+          "claude-sonnet-5-5",
+          "claude-opus-5",
+          "claude-opus-5-5",
+          "claude-fable-5",
+          "claude-fable-5-1",
+          "claude-haiku-5-5",
+          "claude-haiku-4-5-20251001",
+          "glm-5.2",
+          "kimi-k2.6",
+        ]
+        : ["gpt-5.6-sol", "gpt-6.1-sol", "gpt-image-2"],
       error: null,
     }));
     const adapterPath = executable("pi-acp");
@@ -499,11 +510,26 @@ describe("Pi ACP config", () => {
       modelsConfig.providers["pcc-agent-dpcc-codex"].models.map((model) => [model.id, model]),
     );
 
-    expect(claudeModels.get("claude-opus-4-7")).toMatchObject({
+    for (const adaptiveModelId of [
+      "claude-opus-4-7",
+      "claude-sonnet-5-5",
+      "claude-opus-5",
+      "claude-opus-5-5",
+      "claude-fable-5",
+      "claude-fable-5-1",
+      "claude-haiku-5-5",
+    ]) {
+      expect(claudeModels.get(adaptiveModelId)).toMatchObject({
+        reasoning: true,
+        thinkingLevelMap: { minimal: null, xhigh: "xhigh", max: "max" },
+        compat: { forceAdaptiveThinking: true },
+      });
+    }
+    expect(claudeModels.get("claude-haiku-4-5-20251001")).toMatchObject({
       reasoning: true,
-      thinkingLevelMap: { minimal: null, xhigh: "xhigh", max: "max" },
-      compat: { forceAdaptiveThinking: true },
+      thinkingLevelMap: { xhigh: null, max: null },
     });
+    expect(claudeModels.get("claude-haiku-4-5-20251001")?.compat).toBeUndefined();
     expect(claudeModels.get("glm-5.2")).toMatchObject({
       reasoning: true,
       thinkingLevelMap: { low: null, medium: null, xhigh: "max", max: null },
@@ -514,11 +540,13 @@ describe("Pi ACP config", () => {
       thinkingLevelMap: { low: null, medium: null, xhigh: null, max: null },
     });
     expect(claudeModels.get("kimi-k2.6")?.compat).toBeUndefined();
-    expect(codexModels.get("gpt-5.6-sol")).toMatchObject({
-      reasoning: true,
-      thinkingLevelMap: { minimal: null, xhigh: "xhigh", max: "max" },
-      compat: { supportsReasoningEffort: true },
-    });
+    for (const gptModelId of ["gpt-5.6-sol", "gpt-6.1-sol"]) {
+      expect(codexModels.get(gptModelId)).toMatchObject({
+        reasoning: true,
+        thinkingLevelMap: { minimal: null, xhigh: "xhigh", max: "max" },
+        compat: { supportsReasoningEffort: true },
+      });
+    }
     expect(codexModels.get("gpt-image-2")).toMatchObject({
       reasoning: false,
       thinkingLevelMap: {

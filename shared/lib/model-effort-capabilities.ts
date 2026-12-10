@@ -63,34 +63,45 @@ const ALWAYS_THINKING_PI: PiThinkingProfile = {
   levels: ["high"],
 };
 
+const CLAUDE_EXTENDED_PI: PiThinkingProfile = {
+  levels: ["off", "low", "medium", "high", "xhigh", "max"],
+  forceAdaptiveThinking: true,
+};
+
+const GPT_EXTENDED_PI: PiThinkingProfile = {
+  levels: ["off", "low", "medium", "high", "xhigh", "max"],
+  valueMap: { off: "none" },
+};
+
 const MODEL_REASONING_PROFILES: Readonly<Record<string, ModelReasoningProfile>> = {
   // Anthropic effort matrix:
   // https://platform.claude.com/docs/en/build-with-claude/effort
   "claude-haiku-4-5": profile(null, {
     levels: ["off", "minimal", "low", "medium", "high"],
   }),
+  "claude-haiku-4-5-20251001": profile(null, {
+    levels: ["off", "minimal", "low", "medium", "high"],
+  }),
+  "claude-haiku-5-5": profile(effort(CLAUDE_EXTENDED, "high"), CLAUDE_EXTENDED_PI),
   "claude-opus-4-6": profile(effort(CLAUDE_STANDARD, "high"), {
     levels: ["off", "low", "medium", "high", "xhigh"],
     valueMap: { xhigh: "max" },
     forceAdaptiveThinking: true,
   }),
-  "claude-opus-4-7": profile(effort(CLAUDE_EXTENDED, "high"), {
-    levels: ["off", "low", "medium", "high", "xhigh", "max"],
-    forceAdaptiveThinking: true,
-  }),
-  "claude-opus-4-8": profile(effort(CLAUDE_EXTENDED, "high"), {
-    levels: ["off", "low", "medium", "high", "xhigh", "max"],
-    forceAdaptiveThinking: true,
-  }),
+  "claude-opus-4-7": profile(effort(CLAUDE_EXTENDED, "high"), CLAUDE_EXTENDED_PI),
+  "claude-opus-4-8": profile(effort(CLAUDE_EXTENDED, "high"), CLAUDE_EXTENDED_PI),
+  "claude-opus-5": profile(effort(CLAUDE_EXTENDED, "high"), CLAUDE_EXTENDED_PI),
+  "claude-opus-5-5": profile(effort(CLAUDE_EXTENDED, "high"), CLAUDE_EXTENDED_PI),
   "claude-sonnet-4-6": profile(effort(CLAUDE_STANDARD, "high"), {
     levels: ["off", "low", "medium", "high", "xhigh"],
     valueMap: { xhigh: "max" },
     forceAdaptiveThinking: true,
   }),
-  "claude-sonnet-5": profile(effort(CLAUDE_EXTENDED, "high"), {
-    levels: ["off", "low", "medium", "high", "xhigh", "max"],
-    forceAdaptiveThinking: true,
-  }),
+  "claude-sonnet-5": profile(effort(CLAUDE_EXTENDED, "high"), CLAUDE_EXTENDED_PI),
+  "claude-sonnet-5-5": profile(effort(CLAUDE_EXTENDED, "high"), CLAUDE_EXTENDED_PI),
+  "claude-fable-5": profile(effort(CLAUDE_EXTENDED, "high"), CLAUDE_EXTENDED_PI),
+  "claude-fable-5-1": profile(effort(CLAUDE_EXTENDED, "high"), CLAUDE_EXTENDED_PI),
+  "claude-fable-5-2": profile(effort(CLAUDE_EXTENDED, "high"), CLAUDE_EXTENDED_PI),
 
   // DeepSeek V4 exposes only distinct high/max effort tiers. Low/medium and
   // xhigh are compatibility aliases upstream, so they are not separate UI rows.
@@ -171,18 +182,16 @@ const MODEL_REASONING_PROFILES: Readonly<Record<string, ModelReasoningProfile>> 
     levels: ["off", "low", "medium", "high", "xhigh"],
     valueMap: { off: "none" },
   }),
-  "gpt-5.6-sol": profile(effort(GPT_56, "medium"), {
-    levels: ["off", "low", "medium", "high", "xhigh", "max"],
-    valueMap: { off: "none" },
-  }),
-  "gpt-5.6-terra": profile(effort(GPT_56, "medium"), {
-    levels: ["off", "low", "medium", "high", "xhigh", "max"],
-    valueMap: { off: "none" },
-  }),
-  "gpt-5.6-luna": profile(effort(GPT_56, "medium"), {
-    levels: ["off", "low", "medium", "high", "xhigh", "max"],
-    valueMap: { off: "none" },
-  }),
+  "gpt-5.6-sol": profile(effort(GPT_56, "medium"), GPT_EXTENDED_PI),
+  "gpt-5.6-terra": profile(effort(GPT_56, "medium"), GPT_EXTENDED_PI),
+  "gpt-5.6-luna": profile(effort(GPT_56, "medium"), GPT_EXTENDED_PI),
+  "gpt-6-sol": profile(effort(GPT_56, "medium"), GPT_EXTENDED_PI),
+  "gpt-6-luna": profile(effort(GPT_56, "medium"), GPT_EXTENDED_PI),
+  "gpt-6-astra": profile(effort(GPT_56, "medium"), GPT_EXTENDED_PI),
+  "gpt-6.1-sol": profile(effort(GPT_56, "medium"), GPT_EXTENDED_PI),
+  "gpt-6.1-terra": profile(effort(GPT_56, "medium"), GPT_EXTENDED_PI),
+  "gpt-6.2-sol": profile(effort(GPT_56, "medium"), GPT_EXTENDED_PI),
+  "gpt-6.2-astra": profile(effort(GPT_56, "medium"), GPT_EXTENDED_PI),
   "gpt-image-2": profile(null, null),
 };
 

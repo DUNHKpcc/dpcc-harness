@@ -317,7 +317,7 @@ function getInterruptibleWorkSummary(): InterruptibleWorkSummary {
 }
 
 function shouldConfirmQuit(): boolean {
-  if (acpRecoveryE2E) return false;
+  if (acpRecoveryE2E || uiE2E) return false;
   return !quitConfirmed
     && !getIsInstallingUpdate()
     && hasInterruptibleWork(getInterruptibleWorkSummary());
@@ -826,6 +826,7 @@ function createWindow(): void {
     });
   } else {
     mainWindow.on("close", (event) => {
+      if (acpRecoveryE2E || uiE2E) return;
       if (shouldConfirmQuit()) {
         event.preventDefault();
         requestQuitAfterConfirmation();

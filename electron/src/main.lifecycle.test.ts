@@ -480,6 +480,7 @@ vi.mock("electron", async () => {
       exit: vi.fn(),
       setAsDefaultProtocolClient: vi.fn(),
       getPath: vi.fn(),
+      setPath: vi.fn(),
       getLoginItemSettings: vi.fn(() => ({
         openAtLogin: state.loginItemOpenAtLogin,
         wasOpenedAtLogin: state.wasOpenedAtLogin,
@@ -1351,5 +1352,40 @@ describe("main lifecycle / tray navigation", () => {
     expect(state.safeSendCalls[0].payload).toEqual({
       sessionId: "session-1",
     });
+  });
+
+  it("closes Linux windows without a quit confirmation dialog during UI E2E runs with an active turn", async () => {
+    const previousMode = process.env.HARNSS_E2E_MODE;
+    const previousUserData = process.env.HARNSS_E2E_USER_DATA;
+    process.env.HARNSS_E2E_MODE = "ui";
+    process.env.HARNSS_E2E_USER_DATA = "/tmp/harnss-ui-e2e-lifecycle-test";
+    try {
+      await loadMainModule({ platform: "linux" });
+      state.acpActiveTurnCount = 1;
+      const window = state.browserWindows[0];
+      expect(window).toBeTruthy();
+
+      let prevented = false;
+      window?.emit("close", {
+        preventDefault: () => {
+          prevented = true;
+        },
+      });
+      await flushImmediate();
+
+      expect(prevented).toBe(false);
+      expect(state.dialogCalls).toBe(0);
+    } finally {
+      if (previousMode === undefined) {
+        delete process.env.HARNSS_E2E_MODE;
+      } else {
+        process.env.HARNSS_E2E_MODE = previousMode;
+      }
+      if (previousUserData === undefined) {
+        delete process.env.HARNSS_E2E_USER_DATA;
+      } else {
+        process.env.HARNSS_E2E_USER_DATA = previousUserData;
+      }
+    }
   });
 });

@@ -32,6 +32,42 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+const MAX_UPSTREAM_ERROR_DETAIL = 300;
+
+function sanitizeUpstreamErrorDetail(raw: string): string | undefined {
+  const cleaned = raw
+    .replace(/((?:authorization|proxy-authorization)\s*[:=]\s*)(?:bearer|basic)\s+[^\s,;"]+/gi, "$1[REDACTED]")
+    .replace(/((?:api[-_]?key|access[-_]?token|refresh[-_]?token|password|secret)\s*[:=]\s*)[^\s,;&]+/gi, "$1[REDACTED]")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return undefined;
+  return cleaned.length > MAX_UPSTREAM_ERROR_DETAIL
+    ? `${cleaned.slice(0, MAX_UPSTREAM_ERROR_DETAIL - 1)}…`
+    : cleaned;
+}
+
+function extractUpstreamHttpErrorDetail(rawBody: string): string | undefined {
+  const trimmed = rawBody.trim();
+  if (!trimmed) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (isRecord(parsed)) {
+      const nestedError = isRecord(parsed.error) ? parsed.error : undefined;
+      const candidate = [
+        nestedError?.message,
+        typeof parsed.error === "string" ? parsed.error : undefined,
+        parsed.message,
+        parsed.detail,
+      ].find((value): value is string => typeof value === "string" && value.trim().length > 0);
+      if (candidate) return sanitizeUpstreamErrorDetail(candidate);
+    }
+  } catch {
+    /* non-JSON body — fall back to plain text below */
+  }
+  if (/^<!doctype\s+html|^<html\b/i.test(trimmed)) return undefined;
+  return sanitizeUpstreamErrorDetail(trimmed);
+}
+
 function parseRetryAfterMs(value: string | null): number | undefined {
   if (!value) return undefined;
   if (/^\d+$/.test(value)) return Math.min(Number(value) * 1000, 60_000);
@@ -64,6 +100,12 @@ export async function fetchUpstreamModels(
     });
     if (!res.ok) {
       const retryAfterMs = parseRetryAfterMs(res.headers?.get?.("retry-after") ?? null);
+      const rawBody = typeof res.text === "function"
+        ? await res.text().catch(() => "")
+        : "";
+      const detail = extractUpstreamHttpErrorDetail(rawBody);
+      const statusText = (res.statusText ?? "").trim();
+      const baseError = statusText ? `${res.status} ${statusText}` : String(res.status);
       const errorCode = res.status === 429
         ? "upstream_rate_limited"
         : res.status === 502
@@ -75,7 +117,7 @@ export async function fetchUpstreamModels(
               : "upstream_http_error";
       return {
         models: [],
-        error: `${res.status} ${res.statusText}`,
+        error: detail ? `${baseError}: ${detail}` : baseError,
         errorCode,
         httpStatus: res.status,
         ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),

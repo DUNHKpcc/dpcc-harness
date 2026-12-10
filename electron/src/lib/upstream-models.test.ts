@@ -141,4 +141,42 @@ describe("fetchUpstreamModels", () => {
     await expect(fetchUpstreamModels("https://api.dpcc.example", "sk-dpcc"))
       .resolves.not.toHaveProperty("retryAfterMs");
   });
+
+  it("surfaces upstream JSON error.message even when HTTP/2 statusText is empty and redacts secrets", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({
+      ok: false,
+      status: 401,
+      statusText: "",
+      headers: { get: () => null },
+      text: async () => JSON.stringify({
+        error: { message: "Invalid key api_key=sk-secret-value for channel" },
+      }),
+    })));
+
+    await expect(fetchUpstreamModels("https://api.dpcc.example", "sk-dpcc"))
+      .resolves.toMatchObject({
+        models: [],
+        error: "401: Invalid key api_key=[REDACTED] for channel",
+        errorCode: "upstream_http_error",
+        httpStatus: 401,
+      });
+  });
+
+  it("ignores HTML error pages instead of leaking raw markup", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({
+      ok: false,
+      status: 502,
+      statusText: "Bad Gateway",
+      headers: { get: () => null },
+      text: async () => "<!DOCTYPE html><html><body>502 Bad Gateway</body></html>",
+    })));
+
+    await expect(fetchUpstreamModels("https://api.dpcc.example", "sk-dpcc"))
+      .resolves.toMatchObject({
+        models: [],
+        error: "502 Bad Gateway",
+        errorCode: "upstream_bad_gateway",
+        httpStatus: 502,
+      });
+  });
 });

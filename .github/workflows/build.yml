@@ -78,6 +78,20 @@ jobs:
           node-version: 22
           cache: pnpm
 
+      - name: Setup Bun (for PCC Remote binary)
+        uses: oven-sh/setup-bun@v2
+
+      - name: Checkout pinned cc-remote (v0.1.0)
+        uses: actions/checkout@v4
+        with:
+          repository: AkaraChen/cc-remote
+          ref: 063f81524e84b7ad40a203d4c7da6f92fcfd2e41
+          path: vendor/cc-remote
+
+      - name: Install cc-remote dependencies
+        working-directory: vendor/cc-remote
+        run: bun install --frozen-lockfile
+
       - name: Install dependencies
         run: pnpm install
 
@@ -85,6 +99,9 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=4096
         run: pnpm build
+
+      - name: Bundle PCC Remote (mac arm64)
+        run: node scripts/bundle-pcc-remote.mjs --platform darwin --arch arm64
 
       - name: Package (mac arm64 + x64)
         env:
@@ -148,6 +165,20 @@ jobs:
           node-version: 22
           cache: pnpm
 
+      - name: Setup Bun (for PCC Remote binary)
+        uses: oven-sh/setup-bun@v2
+
+      - name: Checkout pinned cc-remote (v0.1.0)
+        uses: actions/checkout@v4
+        with:
+          repository: AkaraChen/cc-remote
+          ref: 063f81524e84b7ad40a203d4c7da6f92fcfd2e41
+          path: vendor/cc-remote
+
+      - name: Install cc-remote dependencies
+        working-directory: vendor/cc-remote
+        run: bun install --frozen-lockfile
+
       - name: Strip mac-only native dependency from Windows CI manifest
         shell: bash
         run: |
@@ -168,6 +199,9 @@ jobs:
 
       - name: Bundle PortableGit (win x64)
         run: node scripts/bundle-portable-git.js --platform win32 --arch x64
+
+      - name: Bundle PCC Remote (win x64)
+        run: node scripts/bundle-pcc-remote.mjs --platform win32 --arch x64
 
       - name: Package (win x64)
         env:
@@ -271,6 +305,20 @@ jobs:
           node-version: 22
           cache: pnpm
 
+      - name: Setup Bun (for PCC Remote binary)
+        uses: oven-sh/setup-bun@v2
+
+      - name: Checkout pinned cc-remote (v0.1.0)
+        uses: actions/checkout@v4
+        with:
+          repository: AkaraChen/cc-remote
+          ref: 063f81524e84b7ad40a203d4c7da6f92fcfd2e41
+          path: vendor/cc-remote
+
+      - name: Install cc-remote dependencies
+        working-directory: vendor/cc-remote
+        run: bun install --frozen-lockfile
+
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
@@ -293,6 +341,11 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=4096
         run: pnpm build
+
+      - name: Bundle PCC Remote (linux x64 + arm64)
+        run: |
+          node scripts/bundle-pcc-remote.mjs --platform linux --arch x64
+          node scripts/bundle-pcc-remote.mjs --platform linux --arch arm64
 
       - name: Package (linux x64)
         run: >

@@ -9,7 +9,13 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuPortal,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { ACPConfigOption } from "@/types";
@@ -34,6 +40,7 @@ interface ThinkingOptionItem {
 }
 
 interface ModelThinkingDropdownProps {
+  isPccRemote: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   isProcessing: boolean;
@@ -103,8 +110,52 @@ function managedDpccPiModelId(value: string | undefined): string | undefined {
   return model?.startsWith("pcc-agent-dpcc-") ? normalizeModelId(model) : undefined;
 }
 
-/** One menu with an internally scrolling model list and a fixed thinking panel. */
+function AcpOptionSubmenu({
+  option,
+  items,
+  onSelect,
+}: {
+  option: ACPConfigOption;
+  items: ThinkingOptionItem[];
+  onSelect: (configId: string, value: string) => void;
+}) {
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger className="shrink-0">
+        <span className="shrink-0">{option.name}</span>
+        <span className="min-w-0 flex-1 truncate text-end text-xs text-muted-foreground">
+          {acpCurrentLabel(option)}
+        </span>
+      </DropdownMenuSubTrigger>
+      <DropdownMenuPortal>
+        <DropdownMenuSubContent
+          className="w-52 max-w-(--radix-dropdown-menu-content-available-width) overflow-y-auto overscroll-contain"
+          style={{ maxHeight: "min(16rem, var(--radix-dropdown-menu-content-available-height))" }}
+        >
+          <DropdownMenuRadioGroup
+            aria-label={option.name}
+            value={option.currentValue}
+            onValueChange={(value) => onSelect(option.id, value)}
+          >
+            {items.map((item) => (
+              <DropdownMenuRadioItem key={item.value} value={item.value}>
+                <div className="min-w-0">
+                  <div className="truncate" title={item.label}>{item.label}</div>
+                  {item.description && (
+                    <div className="text-xs text-muted-foreground">{item.description}</div>
+                  )}
+                </div>
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuSubContent>
+      </DropdownMenuPortal>
+    </DropdownMenuSub>
+  );
+}
+
 export const ModelThinkingDropdown = memo(function ModelThinkingDropdown({
+  isPccRemote,
   open,
   onOpenChange,
   isProcessing,
@@ -115,8 +166,11 @@ export const ModelThinkingDropdown = memo(function ModelThinkingDropdown({
 }: ModelThinkingDropdownProps) {
   const { t } = useTranslation("input");
   const acpModelOption = findAcpOption(acpConfigOptions, "model");
-  const acpThinkingOption = findAcpOption(acpConfigOptions, "thinking");
   const rawModeOption = findAcpOption(acpConfigOptions, "mode");
+  const rawThinkingOption = findAcpOption(acpConfigOptions, "thinking");
+  const acpThinkingOption = isPccRemote && rawThinkingOption?.id === rawModeOption?.id
+    ? undefined
+    : rawThinkingOption;
   const acpModeOption = rawModeOption && rawModeOption.id !== acpThinkingOption?.id
     ? rawModeOption
     : undefined;
@@ -164,7 +218,7 @@ export const ModelThinkingDropdown = memo(function ModelThinkingDropdown({
   const hasModelOptions = acpModelItems.length > 0 && !!acpModelOption && !!onACPConfigChange;
   const showThinkingPanel = hasModelOptions || hasThinkingOptions;
   const displayState = resolveModelOptionsDisplayState({
-    hasOptions: hasModelOptions,
+    hasOptions: hasModelOptions || (isPccRemote && (hasThinkingOptions || hasModeOptions)),
     loading: !!acpConfigOptionsLoading,
     dormant: !!acpConfigOptionsDormant,
   });
@@ -193,6 +247,7 @@ export const ModelThinkingDropdown = memo(function ModelThinkingDropdown({
               {activeModelLabel && (
                 <ModelLabel
                   model={acpModelOption?.currentValue ?? activeModelLabel}
+                  brand={isPccRemote ? "claude" : undefined}
                   label={activeModelLabel}
                   iconSize={13}
                   className="min-w-0"
@@ -211,7 +266,7 @@ export const ModelThinkingDropdown = memo(function ModelThinkingDropdown({
       <DropdownMenuContent
         data-slot="model-thinking-menu"
         align="start"
-        className="flex w-72 flex-col"
+        className="flex w-72 max-w-(--radix-dropdown-menu-content-available-width) flex-col"
         style={{
           maxHeight: "min(32rem, var(--radix-dropdown-menu-content-available-height))",
           overflow: "hidden",
@@ -229,12 +284,16 @@ export const ModelThinkingDropdown = memo(function ModelThinkingDropdown({
           </DropdownMenuItem>
         )}
         {!isLoading && hasModelOptions && (
-          <DropdownMenuGroup className="flex min-h-24 flex-1 flex-col overflow-hidden">
+          <DropdownMenuGroup className={isPccRemote
+            ? "flex min-h-0 flex-1 flex-col overflow-hidden"
+            : "flex min-h-24 flex-1 flex-col overflow-hidden"}
+          >
             <DropdownMenuLabel className="shrink-0 text-[10px] font-medium text-muted-foreground">
               {t("engine.model")}
             </DropdownMenuLabel>
             <ModelOptionList
               items={acpModelItems}
+              modelBrand={isPccRemote ? "claude" : undefined}
               selectedId={acpModelOption?.currentValue ?? ""}
               onSelect={acpModelOption && onACPConfigChange
                 ? (value) => onACPConfigChange(acpModelOption.id, value)
@@ -245,8 +304,16 @@ export const ModelThinkingDropdown = memo(function ModelThinkingDropdown({
             />
           </DropdownMenuGroup>
         )}
-        {!isLoading && hasModelOptions && <DropdownMenuSeparator className="shrink-0" />}
-        {!isLoading && showThinkingPanel && (
+        {!isLoading && hasModelOptions && (!isPccRemote || hasThinkingOptions || hasModeOptions) && (
+          <DropdownMenuSeparator className="shrink-0" />
+        )}
+        {isPccRemote && !isLoading && acpThinkingOption && hasThinkingOptions && onACPConfigChange && (
+          <AcpOptionSubmenu option={acpThinkingOption} items={thinkingItems} onSelect={onACPConfigChange} />
+        )}
+        {isPccRemote && !isLoading && acpModeOption && hasModeOptions && onACPConfigChange && (
+          <AcpOptionSubmenu option={acpModeOption} items={acpModeItems} onSelect={onACPConfigChange} />
+        )}
+        {!isPccRemote && !isLoading && showThinkingPanel && (
           <DropdownMenuGroup data-slot="thinking-option-panel" className="shrink-0">
             <DropdownMenuLabel className="text-[10px] font-medium text-muted-foreground">
               {acpThinkingOption?.name
@@ -279,7 +346,7 @@ export const ModelThinkingDropdown = memo(function ModelThinkingDropdown({
             </div>
           </DropdownMenuGroup>
         )}
-        {!isLoading && hasModeOptions && acpModeOption && (
+        {!isPccRemote && !isLoading && hasModeOptions && acpModeOption && (
           <>
             <DropdownMenuSeparator className="shrink-0" />
             <DropdownMenuGroup data-slot="mode-option-panel" className="shrink-0">

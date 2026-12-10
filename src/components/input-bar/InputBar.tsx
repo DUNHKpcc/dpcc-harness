@@ -37,6 +37,7 @@ import type {
   EngineId,
   SlashCommand,
 } from "@/types";
+import { isPccRemoteAgentId } from "@shared/types/pcc-remote";
 import { BOTTOM_CHAT_MAX_WIDTH_CLASS } from "@/lib/layout/constants";
 import { useSpeechRecognition } from "@/hooks/useSpeechRecognition";
 import { isImeComposing } from "@/lib/utils";
@@ -1047,6 +1048,7 @@ export const InputBar = memo(function InputBar({
       <div data-slot="composer-meta-row" className="pointer-events-auto mt-1.5 flex items-center gap-1 px-1 text-xs text-muted-foreground/80">
         {isRuntimeACP ? (
           <ModelThinkingDropdown
+            isPccRemote={isPccRemoteAgentId(lockedAgentId ?? selectedAgent?.id)}
             open={nativeCommandMenu === "model"}
             onOpenChange={(open) => {
               setNativeCommandMenu((current) => (

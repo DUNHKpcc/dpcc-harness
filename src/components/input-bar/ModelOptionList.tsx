@@ -10,6 +10,7 @@ import type {
 } from "@/types";
 import { cn } from "@/lib/utils";
 import { ModelLabel } from "@/components/ModelIcon";
+import type { ModelBrand } from "@/lib/model-utils";
 
 export interface ModelOptionItem {
   id: string;
@@ -115,6 +116,7 @@ export function selectedModelOptionLabel(
 
 interface ModelOptionListProps {
   items: ModelOptionItem[];
+  modelBrand?: ModelBrand;
   selectedId: string;
   onSelect: (modelId: string) => void;
   keepOpenOnSelect?: boolean;
@@ -125,6 +127,7 @@ interface ModelOptionListProps {
 /** Shared, height-constrained model list for ACP agents. */
 export const ModelOptionList = memo(function ModelOptionList({
   items,
+  modelBrand,
   selectedId,
   onSelect,
   keepOpenOnSelect = false,
@@ -154,6 +157,7 @@ export const ModelOptionList = memo(function ModelOptionList({
           {group.items.map((item) => (
             <DropdownMenuItem
               key={item.id}
+              aria-current={item.id === selectedId ? "true" : undefined}
               onSelect={(event) => {
                 if (keepOpenOnSelect) event.preventDefault();
                 onSelect(item.id);
@@ -163,6 +167,7 @@ export const ModelOptionList = memo(function ModelOptionList({
               <div className="min-w-0 flex-1">
                 <ModelLabel
                   model={item.id}
+                  brand={modelBrand}
                   label={item.label}
                   iconSize={14}
                   className="w-full"

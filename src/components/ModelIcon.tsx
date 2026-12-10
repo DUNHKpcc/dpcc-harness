@@ -54,16 +54,18 @@ const MODEL_ICON_URLS: Record<ModelBrand, string> = {
 
 interface ModelIconProps {
   model: string;
+  brand?: ModelBrand;
   size?: number;
   className?: string;
 }
 
 export const ModelIcon = memo(function ModelIcon({
   model,
+  brand: brandOverride,
   size = 14,
   className,
 }: ModelIconProps) {
-  const brand = getModelBrand(model);
+  const brand = brandOverride ?? getModelBrand(model);
   if (!brand) {
     return (
       <Bot
@@ -101,6 +103,7 @@ export const ModelIcon = memo(function ModelIcon({
 
 interface ModelLabelProps {
   model: string;
+  brand?: ModelBrand;
   label?: string;
   iconSize?: number;
   className?: string;
@@ -110,6 +113,7 @@ interface ModelLabelProps {
 
 export const ModelLabel = memo(function ModelLabel({
   model,
+  brand,
   label,
   iconSize,
   className,
@@ -123,7 +127,7 @@ export const ModelLabel = memo(function ModelLabel({
       className={cn("inline-flex min-w-0 items-center gap-1.5", className)}
       title={displayLabel}
     >
-      <ModelIcon model={model} size={iconSize} className={iconClassName} />
+      <ModelIcon model={model} brand={brand} size={iconSize} className={iconClassName} />
       <span className={cn("min-w-0 truncate", labelClassName)}>{displayLabel}</span>
     </span>
   );

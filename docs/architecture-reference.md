@@ -8,12 +8,14 @@ On-demand subsystem, IPC, hook, and utility catalog extracted from `CLAUDE.md` s
 shared/
 ├── contracts/         # Schemas, review map, docs manifest, and parity tests
 │   ├── acp-schemas.ts          # Zod v4 schemas for ACP updates, outcomes, and capacities
+│   ├── pcc-remote-schema.ts    # Zod v4 schemas for PCC Remote profiles, hosts, doctor, and provisioning
 │   ├── code-review-map.json    # Contract-to-test traceability map
 │   ├── desktop-auth-v2.schema.json
 │   └── docs-assets.json
 ├── types/             # Types shared between electron and renderer processes
 │   ├── engine.ts        # EngineId, AppPermissionBehavior, SlashCommand, RespondPermissionFn
 │   ├── acp.ts           # ACP session update & canonical outcome types
+│   ├── pcc-remote.ts    # PCC Remote profile, telemetry, quota, and activity types
 │   ├── registry.ts      # Agent registry types
 │   ├── git.ts           # Git operation types (GitFileStatus, GitBranch, GitRepoInfo, etc.)
 │   ├── jira.ts          # Jira integration types
@@ -29,14 +31,15 @@ shared/
 electron/
 ├── dist/              # tsup build output (gitignored)
 └── src/
-    ├── ipc/           # IPC handlers (acp-sessions, projects, sessions, settings, terminal,
-    │                  #   git, jira, mcp, spaces, files, folders, cc-import, title-gen,
+    ├── ipc/           # IPC handlers (acp-sessions, pcc-remote, projects, sessions, settings,
+    │                  #   terminal, git, jira, mcp, spaces, files, folders, cc-import, title-gen,
     │                  #   agent-registry, account, account-auth, plugins, wechat)
     └── lib/           # Main-process utilities (bundled-pi-runtime, pi-acp-config,
-                       #   pi-command-catalog, pi-runtime-status, agent-registry,
-                       #   account-credential-store, account-auth-flow, json-file-store,
-                       #   app-settings, safe-send, updater, glass, git-exec, jira-*, mcp-*,
-                       #   wechat/*, e2e/*)
+                       #   pi-command-catalog, pi-runtime-status, pcc-remote-config,
+                       #   pcc-remote-provision, pcc-remote-account, pcc-remote-performance,
+                       #   agent-registry, account-credential-store, account-auth-flow,
+                       #   json-file-store, app-settings, safe-send, updater, glass, git-exec,
+                       #   jira-*, mcp-*, wechat/*, e2e/*)
 
 src/
 ├── components/
@@ -48,18 +51,20 @@ src/
 │   ├── mcp-renderers/ # jira, confluence, atlassian, context7, shared, helpers
 │   ├── plugins/       # PluginCenter, PiPackagesCatalog, SkillsCatalog, McpCatalog
 │   ├── tool-renderers/# Built-in tool renderers (BashContent, EditContent, TaskTool, ...)
-│   ├── settings/      # Settings sub-views + shared SettingRow/SettingsSelect
+│   ├── settings/      # Settings sub-views (incl. PccRemoteConfigPanel, PccRemoteProvisionDialog)
 │   ├── sidebar/       # AppSidebar (ProjectSection, FolderSection, BranchSection, SessionItem, ...)
 │   ├── split/         # SplitPaneHost, SplitChatPane, SplitHandle, SplitDropZone
 │   ├── welcome/       # WelcomeWizard + step components
 │   ├── workspace/     # MainTopToolArea, MainBottomToolDock, RightPanel, ToolIslandContent
 │   ├── lib/           # tool-metadata, tool-formatting, ToolGlyph, chat-layout
 │   ├── ui/            # ShadCN base components
-│   └── *.tsx          # AppLayout, ChatView, ChatHeader, InputBar, BottomComposer, ToolCall, ...
+│   └── *.tsx          # AppLayout, ChatView, ChatHeader, InputBar, BottomComposer, ToolCall,
+│                      #   PccRemotePerformancePanel, PccRemoteAccountSection, ...
 ├── hooks/
 │   ├── session/       # useSessionManager decomposed (11 sub-hooks)
 │   ├── app-layout/    # useAppOrchestrator decomposed (6 sub-hooks)
-│   └── *.ts           # useEngineBase, useACP, usePaneController, useSpaceManager, ...
+│   └── *.ts           # useEngineBase, useACP, usePaneController, useSpaceManager,
+│                      #   useRemotePerformanceSpace, ...
 ├── lib/               # Subdirectories: analytics, background, chat, diff, engine, git,
 │                      #   layout, session, sidebar, workspace, dev-seeding + root utilities
 ├── stores/            # Zustand stores (settings-store.ts)
@@ -71,6 +76,7 @@ src/
 Every `ipcRenderer.invoke` / `ipcRenderer.send` channel in `electron/src/preload.ts` and every nested API path on `window.claude` in `src/types/window.d.ts` is mechanically verified by `shared/contracts/__tests__/ipc-contract-parity.test.ts`.
 
 - **ACP Sessions (`acp:*`)**: `start`, `authenticate`, `revive-session`, `prompt`, `abort-pending-start`, `stop`, `reload-session`, `cancel`, `set-config`, `get-config-options`, `get-available-commands`, `permission_response`; events `acp:event`, `acp:turn_complete`, `acp:turn_transport_error`, `acp:permission_request`.
+- **PCC Remote (`pcc-remote:*`)**: `get-status`, `performance`, `claude-account`, `save-settings`, `doctor`, `provision` (event `pcc-remote:provision-progress`), `list-ssh-hosts`, `pick-binary`.
 - **Agent Registry (`agents:*`)**: `list`, `save`, `delete`, `update-cached-config`, `update-cached-commands`, `list-pi-draft-commands`, `get-platform-keys`, `check-binaries`, Pi runtime status/refresh.
 - **Projects & Spaces & Folders (`projects:*`, `spaces:*`, `folders:*`)**: CRUD, reorder, icon/space assignment, worktree pinning.
 - **Session Persistence (`sessions:*`) & Legacy Read-Only Import (`cc-sessions:*`)**: JSON persistence under `{userData}/openacpui-data/sessions/{projectId}/{id}.json`, search, meta updates, read-only legacy transcript import.
@@ -106,6 +112,7 @@ Every `ipcRenderer.invoke` / `ipcRenderer.send` channel in `electron/src/preload
 - **Image Annotations**: Konva-based editor (`ImageAnnotationEditor.tsx`, `useAnnotationHistory`) + `ImageLightbox.tsx` + `FilePreviewOverlay.tsx`.
 - **Glass Morphism**: macOS Tahoe+ via `electron-liquid-glass`; DevTools opened via remote debugging to avoid Electron transparent+frameless click bug #42846.
 - **Bundled Pi Runtime**: `bundled-pi-runtime.ts`, `pi-acp-config.ts`, `pi-command-catalog.ts`, `pi-runtime-status.ts`, `scripts/check-pi-runtime.mjs`.
+- **PCC Remote (SSH ACP Process Forwarding)**: `pcc-remote-config.ts`, `pcc-remote-provision.ts`, `pcc-remote-account.ts`, `pcc-remote-performance.ts`, `scripts/bundle-pcc-remote.mjs`, `vendor/cc-remote`. Real process forwarding over SSH (ACP + MCP + SSH); all remote account/quota/activity/performance probes execute 100% server-side over sanitized SSH env (`buildSanitizedSshEnv`) with zero local Anthropic HTTP calls, zero secret/transcript export, and cache/429 cooldown enforcement (see `CLAUDE.md` hard compliance gates).
 
 ## Error Logging Guidelines
 

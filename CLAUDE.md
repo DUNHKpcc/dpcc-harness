@@ -16,7 +16,20 @@ Always reply to the user in Chinese (Simplified). Keep code, identifiers, API na
 - Preserve lazy Pi lifecycle semantics: drafts and dormant sessions render cached config immediately, slash commands preload without starting Pi, and the child process starts or revives only on the first real prompt. Live ACP results then replace stale cache values.
 - For Pi, managed Skills live under project/global `.agents/skills` and pass via explicit `--skill` (never `--approve`). MCP changes restart built-in Pi with a fresh per-launch `0600` isolated adapter config.
 - Use the official Pi logo for Pi identity surfaces.
-- Runtime changes require focused unit tests and integration coverage for the affected runtime, including real bundled ACP/Pi child coverage for Pi. Changes to startup, revival, persistence, MCP, or process ownership also require Electron recovery E2E coverage.
+- Runtime changes require focused unit tests and integration coverage for the affected runtime, including real bundled ACP/Pi child coverage for Pi and zero-local-HTTP / sanitized-SSH-env assertions for PCC Remote (`pcc-remote-*.test.ts`). Changes to startup, revival, persistence, MCP, or process ownership also require Electron recovery E2E coverage.
+
+### PCC Remote Hard Compliance Gates (Claude Anti-Ban Baseline)
+
+Every PCC Remote change (`electron/src/lib/pcc-remote-*.ts`, `electron/src/ipc/pcc-remote.ts`, `shared/contracts/pcc-remote-schema.ts`, `vendor/cc-remote`) is fail-closed against these non-negotiable gates:
+
+| Gate | Hard Requirement | Forbidden |
+| --- | --- | --- |
+| **Real process forwarding** | Drive only the real remote `claude` process over SSH (`cc-remote` ACP bridge + standard local/remote MCP boundaries). | OAuth reverse proxy, API/subscription relay, account pools, credential redistribution/sharing, jailbreak/quota-evasion hooks, client/UA/fingerprint spoofing. |
+| **100% server-side local compute** | Run all account checks, OAuth usage probes, daily activity aggregation (`~/.claude/projects/*.jsonl`), and host performance sampling strictly on the remote host over SSH. | Computing remote telemetry locally or pulling raw remote history files to the desktop client. |
+| **Zero local outbound requests** | Local Electron main/renderer code must make zero direct HTTP/HTTPS calls to Claude/Anthropic endpoints (`pcc-remote-account.ts` must never import HTTP clients or call `fetch()`). | Direct desktop requests that split egress IP, TLS/TCP fingerprint, or timezone from the remote host. |
+| **Zero conversation & secret leakage** | Return only minimal redacted summaries (aggregated counts, non-secret status, executable basenames). Keep OAuth tokens, API keys, and raw transcripts strictly on the remote host. | Forwarding OAuth `accessToken`/`refreshToken`, raw chat content, full remote configs/logs, or persisting secrets in renderer `localStorage`. |
+| **Zero local environment leakage** | Spawn SSH with a strict allowlist env (`buildSanitizedSshEnv`) and non-interactive flags (`BatchMode=yes`, `ControlMaster=no`, `-T`, never `shell: true`). | Forwarding local `LANG`/`LC_*`, `TERM_PROGRAM`, Electron/app env vars, or local API keys to the remote host. |
+| **Bounded backoff & human-owned auth** | Enforce cache TTL and 429 cooldown backoff on remote probes; keep signup, billing, and OAuth login strictly user-driven on the remote host's consistent environment. | Unbounded polling, automated login/OAuth proxying, or node/account rotation to bypass limits. |
 
 ## Delegation Rule
 
@@ -32,7 +45,7 @@ Architectural rules are enforced mechanically rather than by prose alone. Never 
   - `electron/tsconfig.json` (`pnpm typecheck:electron`): `electron/src/` is Node/Electron-only (zero DOM/React).
 - **Static guardrails (`.semgrep.yml` + `pnpm semgrep:test`)**: fail-closed rules with built-in repair messages enforce cross-process import boundaries, ban system-PATH `pi`/`pi-acp`/`npx` spawns, block credentials in renderer `localStorage`, forbid `as any` / `: any` / `@ts-ignore` / silent empty `catch {}`, and ban `content-visibility: auto`.
 - **Shared Zod & IPC parity contracts (`shared/contracts/`)**:
-  - `shared/contracts/acp-schemas.ts` defines Zod v4 schemas tied at compile time (`satisfies`) to `shared/types/acp.ts` and DPCC model context window bounds.
+  - `shared/contracts/acp-schemas.ts` and `shared/contracts/pcc-remote-schema.ts` define Zod v4 contracts tied at compile time to `shared/types/acp.ts`, `shared/types/pcc-remote.ts`, and DPCC model context window bounds.
   - `shared/contracts/__tests__/ipc-contract-parity.test.ts` verifies 100% parity between `electron/src/preload.ts` (`ipcRenderer.invoke`/`send` + all nested `window.claude` APIs), `electron/src/` (`ipcMain.handle`/`on`), and `src/types/window.d.ts`.
 - **Single exit-code verification**:
   - `pnpm verify:fast` (`pnpm workflow:review -- --fast`): iteration gate (doctor, workflow + Semgrep self-tests, Pi reference & benchmark, unit/contract tests, all 4 tsconfigs, Semgrep scan, diff check).
@@ -64,6 +77,9 @@ For non-trivial work, use the checked-in `harnss-agent-workflow` Skill and `scri
   pnpm test:electron-recovery
   pnpm test:ui              # Playwright desktop E2E
   pnpm pi:runtime:check     # bundled Pi pins, entries, host, offline policy
+  pnpm bundle:pcc-remote    # stage platform cc-remote binary into build/pcc-remote/
+  pnpm docs:check           # verify release doc manifest and relative markdown links
+  pnpm test-map:check       # verify contract-to-test traceability map
   ```
 - **Dev logs**: `logs/main-{timestamp}.log` (dev) or `{userData}/logs/main-{timestamp}.log` (packaged).
 - **Dev restart gotchas**:

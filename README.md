@@ -154,6 +154,7 @@ PccAgent 的 live session 统一通过 ACP 调用：
 | Agent | 协议 | 要求 |
 |--------|----------|--------------|
 | **Pi** | Agent Client Protocol | PccAgent 随包提供的离线 runtime，以及可用的模型/凭据 |
+| **PCC Remote** | Agent Client Protocol (over SSH) | 随包或自定义 `cc-remote`，以及可通过 SSH 免密连接且已登录 Claude Code（`>= 2.1.248`）的远端主机 |
 | **Custom ACP agents** | Agent Client Protocol | 按 agent 定义提供命令和依赖 |
 
 内置 Pi 固定使用安装包内锁定版本的 `pi` 与 `pi-acp`，不调用系统 PATH 中的同名命令，也不会在首次运行时下载 runtime。本地模式仍会读取用户已有的 Pi 配置与 provider 凭据。若需要运行用户自行安装的 Pi executable，请使用不同 Agent ID 手动添加 custom ACP Agent；它与受保护的内置 Pi 相互独立。其他 ACP agent 可在应用内从 [ACP Agent Registry](https://agentclientprotocol.com/get-started/registry) 安装，或手动配置。
@@ -175,6 +176,20 @@ PccAgent 的 live session 统一通过 ACP 调用：
 安装 PccAgent 后，内置 Pi runtime 即可离线启动，无需另装 `pi`、`pi-acp` 或 Node。「设置 → SDK」会显示 bundled source、离线就绪状态、实际版本和锁定版本；若随包资源缺失或损坏，应重新安装/更新 PccAgent，而不是全局安装 npm package。PccAgent 不会把旧 Claude/Codex 的 resume ID 转换成 Pi 的 `agentSessionId`。旧会话在迁移期保持只读，使用 Pi 请新建会话。
 
 新建或尚未恢复的 Pi session 不会仅为了显示界面就启动子进程：model/thinking 使用缓存立即显示，`/` 命令会从内置命令、本地 Prompt/Skill 和缓存中提前加载。首次真正发送消息时才启动或恢复 Pi，再由 live ACP 结果校正缓存。
+
+### PCC Remote（SSH 真实进程转发）
+
+PCC Remote 通过随包或自定义的 `cc-remote` 与 SSH 直接驱动远端主机上已登录的真实 `claude` 进程，以标准 ACP 协议桥接会话：模型、登录态与订阅完全留在远端主机，文件读写、Shell 命令与本地 MCP 工具在本机工作区运行，并在界面展示远端主机性能、订阅配额与日活统计。
+
+**硬性架构与合规门槛（严格对标 Claude 防封标准）：**
+
+| 维度 | 硬性标准 | 明确禁区 |
+| --- | --- | --- |
+| **真实进程转发** | 仅做 ACP / MCP / SSH 真实进程转发，驱动远端原生 `claude` 进程。 | 不做 OAuth 反代、API/订阅中转、号池、拼车或凭据分发；不伪造官方客户端身份、UA 或设备指纹。 |
+| **100% 服务端本地计算** | 远端账号状态、OAuth 配额、日活聚合（`~/.claude/projects/*.jsonl`）与性能采样全部经 SSH 在远端本地计算。 | 禁止拉取远端原始记录到本机分析或在本机代算。 |
+| **本机零外部请求** | 本机客户端对 Claude/Anthropic 保持零直连 HTTP/HTTPS 请求，出口 IP、网络栈与时区与远端环境完全一致。 | 禁止本机主进程/渲染进程直连上游导致出口与环境割裂。 |
+| **零对话内容外泄** | 远端脚本仅回传最小脱敏摘要（统计数值、状态字段、进程可执行名）；OAuth Token、密钥与原始对话绝不离开远端主机。 | 禁止透传 `accessToken`/`refreshToken`、对话全文、完整配置或写入渲染层 `localStorage`。 |
+| **不泄漏本机环境** | SSH 子进程仅传白名单净化环境变量，非交互固定参数（`BatchMode=yes`、`ControlMaster=no`、`-T`）；远端探测强制缓存 TTL 与 429 冷却退避。 | 禁止透传本机 `LANG`/`LC_*`、终端/Electron 变量与本机密钥；注册、支付与 OAuth 登录仅由用户本人在远端完成。 |
 
 ---
 
@@ -201,23 +216,31 @@ MCP 服务器在右侧工具栏的 **MCP 服务器面板**中按项目配置。�
 
 ## 开发
 
+**开发者与 Agent 开发指引：**
+
+- **[CLAUDE.md](CLAUDE.md)**（[AGENTS.md](AGENTS.md) 软链指向同一文件）：核心架构不变量、Agent 运行时策略、PCC Remote 硬性合规门槛、跨进程隔离与确定性门禁、提交规范。
+- **[docs/architecture-reference.md](docs/architecture-reference.md)**：目录结构、IPC 通道总览、Hook 状态层与子系统索引。
+
 ```bash
-pnpm install  安装项目依赖
-pnpm dev      拉起develop开发版
+pnpm install              # 安装项目依赖
+pnpm dev                  # 启动 Vite + Electron main watch + Electron 开发版
 ```
 
-`pnpm dev` 启动 Vite、Electron main watch 和 Electron。开发态与安装包都使用仓库锁定的 bundled Pi runtime，不读取系统 PATH 中的同名命令，也不会在首次运行时下载 runtime。可用 `pnpm pi:runtime:check` 检查 Pi、`pi-acp`、MCP adapter、Electron host、版本锁定和离线策略。
+`pnpm dev` 启动 Vite、Electron main watch 和 Electron。开发态与安装包都使用仓库锁定的 bundled Pi runtime，不读取系统 PATH 中的同名命令，也不会在首次运行时下载 runtime。可用 `pnpm pi:runtime:check` 检查 Pi、`pi-acp`、MCP adapter、Electron host、版本锁定和离线策略；若需准备本机打包用的 `cc-remote` 二进制，可运行 `pnpm bundle:pcc-remote`。
 
-### 测试
+### 测试与门禁
 
 ```bash
-pnpm test           单侧，回归，集成测试，基准测试
-pnpm typecheck      版本检查
-pnpm build          构建
-pnpm test:pi-integration     pi测试
-pnpm test:electron-recovery  electron恢复测试
-pnpm test-map:check          图测
-pnpm docs:check              文档检查
+pnpm verify:fast             # 快速本地门禁（单测 / 契约 / 4 套 tsconfig / Semgrep / Pi 基准 / diff）
+pnpm verify                  # 完整本地门禁（追加 build / 文档与 test-map / Pi 真子进程 / Electron 恢复 / runtime doctor）
+pnpm test                    # Vitest 单测与契约测试 + workflow 自测
+pnpm typecheck               # 跨进程类型检查（shared / renderer / full / electron）
+pnpm semgrep:test            # 校验 .semgrep.yml 正反例规则夹具
+pnpm build                   # 构建 Electron 与 Renderer 产物
+pnpm test:pi-integration     # 真实 bundled Pi / pi-acp 子进程集成测试
+pnpm test:electron-recovery  # Electron ACP 恢复 E2E 测试
+pnpm test-map:check          # 契约-测试映射检查
+pnpm docs:check              # 文档清单与相对链接检查
 ```
 
 Pi child integration 和 Electron recovery 会使用临时目录，不读取真实用户会话。发布安装包由 CI quality gate 负责，不把本机旧产物当作验证结果。
@@ -225,14 +248,14 @@ Pi child integration 和 Electron recovery 会使用临时目录，不读取真�
 `master` 的 branch protection/ruleset 中将它设为 required status check，workflow
 文件本身不能替代这项 GitHub repository setting。
 
-### Pi Agent 专属开发工作流
+### Agent 开发工作流
 
 ```bash
-pnpm workflow:start       开始工作流
-pnpm workflow:pi-reference -- query "Pi 会话恢复为什么失败"
-pnpm workflow:review -- --fast     code-graph-review
-pnpm workflow:review -- --full
-pnpm workflow:status      健康状态
+pnpm workflow:start                                         # 启动独立 evidence run
+pnpm workflow:pi-reference -- query "Pi 会话恢复为什么失败"   # 查询锁定版本 Pi 参考层
+pnpm workflow:review -- --fast                              # 等同 pnpm verify:fast
+pnpm workflow:review -- --full                              # 等同 pnpm verify
+pnpm workflow:status                                        # 查看当前 run 证据状态
 ```
 
 该工作流随仓库提交，clean clone 安装依赖后即可使用。离线门禁会校验 3 个 bundled Pi runtime package 的版本、对应 lockfile package entry 的精确 integrity、声明的源码 commit 和本地 source/doc 文件，并通过 30 个场景测试 Pi 检索路由。需要联网核对 npm 发布元数据中的 `gitHead` 与 integrity 时，运行 `pnpm workflow:verify-pi-upstream`；它不属于 required gate，避免 registry 波动阻断 PR。Pi 官方资料入口包括 [Pi 文档](https://pi.dev/docs/latest)、[RPC](https://pi.dev/docs/latest/rpc)、[SDK](https://pi.dev/docs/latest/sdk) 和 [Skills](https://pi.dev/docs/latest/skills)；实际行为仍以当前 Harnss 实现及安装包锁定版本源码为准。
@@ -242,8 +265,8 @@ pnpm workflow:status      健康状态
 ### 构建安装包
 
 ```bash
-pnpm dist:mac      # macOS DMG (arm64 + x64)
-pnpm dist:win      # Windows NSIS 安装程序 (x64 + ARM64)
+pnpm dist:mac      # macOS DMG (arm64，自动 stage cc-remote)
+pnpm dist:win      # Windows NSIS 安装程序 (x64，自动 stage portable git 与 cc-remote)
 pnpm dist:linux    # Linux AppImage + deb
 ```
 
@@ -252,9 +275,9 @@ pnpm dist:linux    # Linux AppImage + deb
 ## 贡献
 
 1. Fork 仓库并创建特性分支
-2. 遵循 `CLAUDE.md` 中的约定
-3. 用 `pnpm dev` 测试
-4. 提交 Pull Request
+2. 阅读并遵循 [CLAUDE.md](CLAUDE.md)（[AGENTS.md](AGENTS.md)）与 [docs/architecture-reference.md](docs/architecture-reference.md) 中的架构、运行时与 PCC Remote 合规门槛
+3. 迭代期运行 `pnpm verify:fast`，提交前（尤其涉及运行时、IPC、持久化或 PCC Remote 边界变更）运行 `pnpm verify`
+4. 按 Conventional Commits 规范分层提交并创建 Pull Request
 
 ---
 

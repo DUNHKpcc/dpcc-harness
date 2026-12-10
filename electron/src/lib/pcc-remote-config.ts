@@ -66,14 +66,14 @@ function isExecutableFile(candidate: string): boolean {
   }
 }
 
-export function pccRemoteTargetDirName(
+function pccRemoteTargetDirName(
   platform: NodeJS.Platform = process.platform,
   arch: string = process.arch,
 ): string {
   return `${platform}-${arch}`;
 }
 
-export function bundledPccRemoteBinaryPath(options?: {
+function bundledPccRemoteBinaryPath(options?: {
   resourcesPath?: string;
   platform?: NodeJS.Platform;
   arch?: string;

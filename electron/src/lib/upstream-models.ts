@@ -77,7 +77,7 @@ function parseRetryAfterMs(value: string | null): number | undefined {
 }
 
 /** Normalize to a host root with no trailing slash or `/v1` suffix. */
-export function normalizeModelsRoot(baseUrl: string): string {
+function normalizeModelsRoot(baseUrl: string): string {
   return baseUrl.trim().replace(/\/+$/, "").replace(/\/v1$/, "");
 }
 

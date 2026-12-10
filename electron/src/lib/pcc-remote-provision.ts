@@ -22,7 +22,7 @@ import { log } from "./logger";
 
 const execFileAsync = promisify(execFile);
 
-export const MIN_REMOTE_CLAUDE_VERSION = "2.1.248";
+const MIN_REMOTE_CLAUDE_VERSION = "2.1.248";
 
 const SSH_PROBE_TIMEOUT_MS = 25_000;
 const SSH_BOOTSTRAP_TIMEOUT_MS = 35_000;
@@ -222,7 +222,7 @@ function extractIdentityFileFromSshCommand(sshCommand: string): string | null {
  * Locate an existing local SSH public key (preferring `-i <key>.pub`, then `~/.ssh/id_ed25519.pub`,
  * `id_rsa.pub`, `id_ecdsa.pub`) or generate a fresh passwordless ed25519 keypair automatically.
  */
-export async function ensureLocalSshPublicKey(
+async function ensureLocalSshPublicKey(
   sshCommand: string,
   options?: { homeDir?: string },
 ): Promise<{ publicKey: string; keyPath: string; generated: boolean }> {

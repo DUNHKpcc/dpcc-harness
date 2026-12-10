@@ -36,7 +36,7 @@ export const PccRemoteSshCommandSchema = z
     "SSH command must not contain shell operators or newlines",
   );
 
-export const PccRemoteBinaryPathSchema = z
+const PccRemoteBinaryPathSchema = z
   .string()
   .trim()
   .max(1024, "Binary path is too long")
@@ -45,7 +45,7 @@ export const PccRemoteBinaryPathSchema = z
     "Binary path must not contain newlines or NUL bytes",
   );
 
-export const PccRemoteStartupTimeoutSchema = z
+const PccRemoteStartupTimeoutSchema = z
   .number()
   .int()
   .min(PCC_REMOTE_MIN_TIMEOUT_MS)

@@ -75,8 +75,6 @@ interface PccRemoteConfigPanelProps {
   /** Optional profile ID to jump straight into editing (from My Agents edit action). */
   initialEditProfileId?: string | null;
   onInitialEditConsumed?: () => void;
-  /** Render inline inside a parent scroll container without a nested ScrollArea. */
-  embedded?: boolean;
   /** Increment to trigger a status/SSH-host reload from a parent header button. */
   refreshToken?: number;
 }
@@ -418,7 +416,6 @@ export const PccRemoteConfigPanel = memo(function PccRemoteConfigPanel({
   onEditingChange,
   initialEditProfileId,
   onInitialEditConsumed,
-  embedded = false,
   refreshToken = 0,
 }: PccRemoteConfigPanelProps) {
   const { t } = useTranslation("settings");
@@ -693,7 +690,7 @@ export const PccRemoteConfigPanel = memo(function PccRemoteConfigPanel({
 
   if (loading || !status) {
     return (
-      <div className={embedded ? "flex items-center py-4 text-xs text-muted-foreground" : "flex h-full items-center justify-center text-xs text-muted-foreground"}>
+      <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
         <Loader2 className="me-2 h-4 w-4 animate-spin" />
         {t("pccRemote.loading")}
       </div>
@@ -788,7 +785,7 @@ export const PccRemoteConfigPanel = memo(function PccRemoteConfigPanel({
     };
 
     const editorBody = (
-      <div className={embedded ? "space-y-4 p-4" : "space-y-5 px-6 py-5"}>
+      <div className="space-y-5 px-6 py-5">
         {editorDoctor && (
           <DoctorResultCard result={editorDoctor} onProvision={openEditorProvision} />
         )}
@@ -1118,7 +1115,7 @@ export const PccRemoteConfigPanel = memo(function PccRemoteConfigPanel({
     );
 
     const editorHeader = (
-      <div className={`border-b border-foreground/[0.06] ${embedded ? "px-4 py-3" : "px-6 pt-4 pb-4"}`}>
+      <div className="border-b border-foreground/[0.06] px-6 pt-4 pb-4">
         <div className="mb-3 flex items-center justify-between gap-2">
           <Button
             type="button"
@@ -1179,7 +1176,7 @@ export const PccRemoteConfigPanel = memo(function PccRemoteConfigPanel({
     );
 
     const editorFooter = (
-      <div className={`flex items-center justify-between border-t border-foreground/[0.06] ${embedded ? "px-4 py-3" : "px-6 py-3"}`}>
+      <div className="flex items-center justify-between border-t border-foreground/[0.06] px-6 py-3">
         <p className="text-[11px] text-muted-foreground/60">
           {t("pccRemote.applyNewSessionsHint")}
         </p>
@@ -1201,19 +1198,6 @@ export const PccRemoteConfigPanel = memo(function PccRemoteConfigPanel({
         </div>
       </div>
     );
-
-    if (embedded) {
-      return (
-        <>
-          <div className="my-2 overflow-hidden rounded-lg border border-foreground/[0.08] bg-foreground/[0.015]">
-            {editorHeader}
-            {editorBody}
-            {editorFooter}
-          </div>
-          {provisionDialog}
-        </>
-      );
-    }
 
     return (
       <>
@@ -1239,7 +1223,7 @@ export const PccRemoteConfigPanel = memo(function PccRemoteConfigPanel({
   );
 
   const overviewContent = (
-    <div className={embedded ? "min-w-0 space-y-4 py-2" : "min-w-0 space-y-5 px-6 py-4"}>
+    <div className="min-w-0 space-y-5 px-6 py-4">
         {/* Compact Collapsible Runtime Bar */}
         <Collapsible open={binaryOpen} onOpenChange={setBinaryOpen}>
           <div className="min-w-0 overflow-hidden rounded-lg border border-foreground/[0.06] bg-foreground/[0.015]">
@@ -1501,15 +1485,6 @@ export const PccRemoteConfigPanel = memo(function PccRemoteConfigPanel({
         )}
       </div>
     );
-
-  if (embedded) {
-    return (
-      <>
-        {overviewContent}
-        {provisionDialog}
-      </>
-    );
-  }
 
   return (
     <>

@@ -1,4 +1,57 @@
 {
+  "remotePerformance": {
+    "title": "远端性能",
+    "hide": "收起到切换面板",
+    "narrow": "加宽聊天面板后可显示远端性能",
+    "loading": "正在读取远端性能数据…",
+    "memory": "内存",
+    "storage": "磁盘",
+    "hardware": "硬件配置",
+    "cores": "{{count}} 个逻辑核心",
+    "processes": "CPU 占用前 5 的进程",
+    "process": "进程 / PID",
+    "noProcesses": "无可读取的进程",
+    "updated": "采样于 {{time}}",
+    "interval": "每 30 秒刷新 · 用户目录所在磁盘",
+    "errors": {
+      "profile_unavailable": "当前 PCC Remote 主机配置不可用。",
+      "ssh_failed": "SSH 采样失败，将在下次刷新时重试。",
+      "unsupported_platform": "性能采样支持 Linux 和 macOS 主机。",
+      "invalid_sample": "远端返回的性能数据不完整，将在下次刷新时重试。"
+    },
+    "account": {
+      "title": "远端 Claude 账号",
+      "refresh": "刷新账号与额度",
+      "loading": "正在通过远端主机查询账号与额度…",
+      "loggedInGeneric": "远端已登录官方账号",
+      "notLoggedIn": "远端未登录官方账号",
+      "fiveHour": "5 小时窗口",
+      "sevenDay": "7 天总计",
+      "sevenDaySonnet": "7 天 Sonnet",
+      "sevenDayOpus": "7 天 Opus",
+      "extraUsage": "额外用量",
+      "enabled": "已启用",
+      "resetSoon": "即将重置",
+      "resetInMinutes": "{{minutes}} 分钟后重置",
+      "resetInHours": "{{hours}} 小时 {{minutes}} 分后重置",
+      "resetInDays": "{{days}} 天 {{hours}} 小时后重置",
+      "dpccBadge": "官方网关",
+      "dpccNotConnected": "当前客户端尚未登录 DPCC 账户。",
+      "quotaStatus": {
+        "not_logged_in": "在远端运行 claude auth login 登录官方账号后可查看订阅额度。",
+        "not_oauth": "当前为 API Key 认证，无订阅窗口额度。",
+        "missing_credentials": "未读取到远端 OAuth 凭据（如 macOS 钥匙串未解锁）。",
+        "token_expired": "远端 OAuth 令牌已过期，发送消息或重新登录后刷新。",
+        "rate_limited": "远端额度接口暂时限流，10 分钟后自动重试。",
+        "request_failed": "远端额度查询失败，请稍后刷新。"
+      },
+      "errors": {
+        "ssh_failed": "远端账号查询失败，请稍后刷新。",
+        "claude_missing": "远端未检测到 claude CLI。",
+        "invalid_sample": "远端返回的账号信息不完整。"
+      }
+    }
+  },
   "questionNavigation": {
     "label": "历史提问导航",
     "question": "第 {{number}} 条提问",

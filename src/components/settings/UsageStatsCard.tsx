@@ -6,15 +6,11 @@ import {
   buildHeatmapGrid,
   formatCompactNumber,
   formatDuration,
+  HEATMAP_COLORS,
+  HEATMAP_MODES,
+  HEATMAP_MONTHS_EN,
   type HeatmapMode,
 } from "@/lib/usage-format";
-
-/** Color ramp (empty → most). Warm brown/orange to match the design. */
-const HEAT_COLORS = ["rgba(125,125,125,0.10)", "#efd9c2", "#e0b487", "#c98a55", "#a9602f"];
-
-const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-const MODES: HeatmapMode[] = ["daily", "weekly", "cumulative"];
 
 function StatCell({ value, label }: { value: string; label: string }) {
   return (
@@ -36,7 +32,7 @@ export const UsageStatsCard = memo(function UsageStatsCard() {
     [stats, mode],
   );
 
-  const monthLabel = (month: number) => (lang.startsWith("zh") ? `${month + 1}月` : MONTHS_EN[month]);
+  const monthLabel = (month: number) => (lang.startsWith("zh") ? `${month + 1}月` : HEATMAP_MONTHS_EN[month]);
 
   const hasData = stats && stats.days.length > 0;
   const cols = grid?.weeks ?? 53;
@@ -96,7 +92,7 @@ export const UsageStatsCard = memo(function UsageStatsCard() {
           {/* ── Heatmap (full-width grid, aligned with the stat row) ── */}
           <div>
             <div className="mb-2 flex items-center justify-end gap-3 text-xs">
-              {MODES.map((m) => (
+              {HEATMAP_MODES.map((m) => (
                 <button
                   key={m}
                   onClick={() => setMode(m)}
@@ -123,7 +119,7 @@ export const UsageStatsCard = memo(function UsageStatsCard() {
                         <div
                           key={ri}
                           className="aspect-square rounded-[2px]"
-                          style={{ backgroundColor: HEAT_COLORS[cell.level] }}
+                          style={{ backgroundColor: HEATMAP_COLORS[cell.level] }}
                           title={cell.date ? `${cell.date} · ${formatCompactNumber(cell.tokens, lang)}` : undefined}
                         />
                       ))}

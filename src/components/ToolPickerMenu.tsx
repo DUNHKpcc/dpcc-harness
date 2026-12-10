@@ -1,6 +1,6 @@
 import { memo, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, ListTodo, Bot, PanelRight, SquareArrowOutUpRight } from "lucide-react";
+import { Activity, Check, ListTodo, Bot, PanelRight, SquareArrowOutUpRight } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,6 +37,9 @@ interface ToolPickerMenuProps {
   availableContextual?: Set<ToolId>;
   toolOrder: ToolId[];
   projectPath?: string;
+  onToggleRemotePerformance?: () => void;
+  remotePerformanceVisible?: boolean;
+  remotePerformanceDisabled?: boolean;
 }
 
 export const ToolPickerMenu = memo(function ToolPickerMenu({
@@ -45,6 +48,9 @@ export const ToolPickerMenu = memo(function ToolPickerMenu({
   availableContextual,
   toolOrder,
   projectPath,
+  onToggleRemotePerformance,
+  remotePerformanceVisible,
+  remotePerformanceDisabled,
 }: ToolPickerMenuProps) {
   const { t } = useTranslation("tools");
 
@@ -133,6 +139,13 @@ export const ToolPickerMenu = memo(function ToolPickerMenu({
             </DropdownMenuItem>
           );
         })}
+        {onToggleRemotePerformance && (
+          <DropdownMenuItem onSelect={onToggleRemotePerformance} disabled={remotePerformanceDisabled} className="gap-2.5">
+            <Activity className="h-4 w-4 shrink-0 text-muted-foreground" />
+            <span className="flex-1">{t("remotePerformance.title", { ns: "chat" })}</span>
+            {remotePerformanceVisible && <Check className="h-3.5 w-3.5 text-foreground/60" />}
+          </DropdownMenuItem>
+        )}
         {projectPath && (
           <>
             <DropdownMenuSeparator />
@@ -147,6 +160,9 @@ export const ToolPickerMenu = memo(function ToolPickerMenu({
   );
 }, (prev, next) => {
   if (prev.onToggleTool !== next.onToggleTool) return false;
+  if (prev.onToggleRemotePerformance !== next.onToggleRemotePerformance) return false;
+  if (prev.remotePerformanceVisible !== next.remotePerformanceVisible) return false;
+  if (prev.remotePerformanceDisabled !== next.remotePerformanceDisabled) return false;
   if (prev.projectPath !== next.projectPath) return false;
   if (prev.toolOrder !== next.toolOrder) return false;
   if (prev.activeTools !== next.activeTools) {

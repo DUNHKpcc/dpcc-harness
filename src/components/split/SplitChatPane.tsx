@@ -10,7 +10,7 @@
  * BottomComposer; only the outer wrapper and tool strip differ.
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import type {
   BackgroundAgent,
@@ -21,9 +21,11 @@ import type {
 } from "@/types";
 import type { SessionPaneState } from "@/hooks/session/useSessionPane";
 import { usePaneController, type PaneControllerContext } from "@/hooks/usePaneController";
+import { useRemotePerformanceSpace, type RemotePerformancePreferences } from "@/hooks/useRemotePerformanceSpace";
 import { useSettingsStore } from "@/stores/settings-store";
 import type { ToolId } from "@/types/tools";
 import { ChatHeader } from "@/components/ChatHeader";
+import { PccRemotePerformancePanel } from "@/components/PccRemotePerformancePanel";
 import { ChatView } from "@/components/ChatView";
 import { BottomComposer } from "@/components/BottomComposer";
 import { ContextInspector } from "@/components/input-bar/ContextInspector";
@@ -33,6 +35,8 @@ import { SplitPaneToolStrip } from "@/components/split/SplitPaneToolStrip";
 import type { GrabbedElement } from "@/types";
 import type { SplitViewState } from "@/hooks/useSplitView";
 import { getChatPaneMinWidthPx } from "@/lib/layout/workspace-constraints";
+import { PCC_REMOTE_PERFORMANCE_RAIL_WIDTH_PX } from "@/lib/layout/constants";
+import { extractPccRemoteProfileId } from "@shared/types/pcc-remote";
 
 export interface SplitChatPaneProps {
   // Identity
@@ -41,6 +45,7 @@ export interface SplitChatPaneProps {
   session: ChatSession | null;
   paneState: SessionPaneState;
   paneControllerCtx: PaneControllerContext;
+  remotePerformancePreferences: RemotePerformancePreferences;
   isActiveSessionPane: boolean;
 
   // Layout
@@ -130,6 +135,7 @@ function SplitChatPaneInner({
   session,
   paneState,
   paneControllerCtx,
+  remotePerformancePreferences,
   isActiveSessionPane,
   widthPercent,
   handleSharePx,
@@ -194,6 +200,17 @@ function SplitChatPaneInner({
     isActiveSessionPane,
     paneControllerCtx,
   );
+  const chatAreaRef = useRef<HTMLDivElement>(null);
+  const { hiddenProfiles, toggleProfile } = remotePerformancePreferences;
+  const remoteProfileId = readOnlyReason ? null : extractPccRemoteProfileId(
+    lockedAgentId ?? (session ? session.agentId : paneController.selectedPaneAgent?.id),
+  );
+  const hasRemotePerformanceSpace = useRemotePerformanceSpace(chatAreaRef, remoteProfileId, isIsland);
+  const remotePerformanceVisible = !!remoteProfileId
+    && hasRemotePerformanceSpace && !hiddenProfiles.has(remoteProfileId);
+  const toggleRemotePerformance = useCallback(() => {
+    if (remoteProfileId && hasRemotePerformanceSpace) toggleProfile(remoteProfileId);
+  }, [hasRemotePerformanceSpace, remoteProfileId, toggleProfile]);
 
   const retryRecovery = useCallback(async (messageId: string) => {
     const recovery = paneState.messages.find((message) => message.id === messageId);
@@ -245,7 +262,7 @@ function SplitChatPaneInner({
       onDrop={onChatPaneDrop}
     >
       <div className="flex min-h-0 flex-1">
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <div ref={chatAreaRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           {!isContextInspectorOpen && (
             <div
               className={`pointer-events-none absolute inset-x-0 top-0 z-[5] ${isIsland ? "h-20" : "h-24"}`}
@@ -270,6 +287,9 @@ function SplitChatPaneInner({
               upstreamRequestCount={paneState.upstreamRequestCount}
               requestLog={paneState.requestLog}
               title={session?.title}
+              remotePerformanceVisible={remotePerformanceVisible}
+              remotePerformanceDisabled={!hasRemotePerformanceSpace}
+              onToggleRemotePerformance={remoteProfileId ? toggleRemotePerformance : undefined}
               titleGenerating={session?.titleGenerating}
               planMode={paneController.panePlanMode}
               permissionMode={paneController.panePermissionMode}
@@ -282,7 +302,18 @@ function SplitChatPaneInner({
               alwaysOnTop={alwaysOnTop}
               onToggleAlwaysOnTop={isActiveSessionPane ? onToggleAlwaysOnTop : undefined}
             />
+            {remoteProfileId && remotePerformanceVisible && (
+              <PccRemotePerformancePanel
+                key={remoteProfileId}
+                profileId={remoteProfileId}
+                onHide={toggleRemotePerformance}
+              />
+            )}
           </div>
+          <div
+            className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+            style={remotePerformanceVisible ? { marginInlineEnd: PCC_REMOTE_PERFORMANCE_RAIL_WIDTH_PX } : undefined}
+          >
           {isContextInspectorOpen ? (
             <ContextInspector
               sessionId={sessionId}
@@ -352,6 +383,7 @@ function SplitChatPaneInner({
               </div>
             </>
           )}
+          </div>
         </div>
         {activeContextualTool === "tasks" && (
           <div className="flex w-[280px] shrink-0 flex-col overflow-hidden border-s border-border/40 bg-background">

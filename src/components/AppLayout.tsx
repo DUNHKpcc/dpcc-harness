@@ -12,6 +12,7 @@ import { ThemeProvider } from "@/hooks/useTheme";
 import { usePaneController, type PaneControllerContext } from "@/hooks/usePaneController";
 import { useToolIslandContext } from "@/hooks/useToolIslandContext";
 import { usePanelResize } from "@/hooks/usePanelResize";
+import { useRemotePerformanceSpace, type RemotePerformancePreferences } from "@/hooks/useRemotePerformanceSpace";
 import {
   ISLAND_CONTROL_RADIUS,
   ISLAND_GAP,
@@ -21,9 +22,11 @@ import {
   equalWidthFractions,
 } from "@/lib/layout/constants";
 import { BUILTIN_PI_AGENT } from "@/types";
+import { extractPccRemoteProfileId } from "@shared/types/pcc-remote";
 import type { FileReference, InstalledAgent } from "@/types";
 import { AppSidebar, type SidebarWorkspaceView } from "./AppSidebar";
 import { ChatHeader } from "./ChatHeader";
+import { PccRemotePerformancePanel } from "./PccRemotePerformancePanel";
 import { WindowPinButton } from "./WindowPinButton";
 import { ChatSearchBar } from "./ChatSearchBar";
 import { ChatView } from "./ChatView";
@@ -67,6 +70,7 @@ import {
 import type { PanelToolId } from "@/types";
 import {
   MIN_TOOLS_PANEL_WIDTH,
+  PCC_REMOTE_PERFORMANCE_RAIL_WIDTH_PX,
   SPLIT_HANDLE_WIDTH,
 } from "@/lib/layout/constants";
 import { getAppMinimumWidth, getMaxVisibleSplitPaneCount } from "@/lib/layout/split-layout";
@@ -1031,6 +1035,33 @@ export function AppLayout() {
   );
   // Only expose the controller when there's an active session
   const activePaneCtrl = manager.activeSessionId ? activePaneController : null;
+  const remotePerformanceProfileId = manager.activeSessionId && !readOnlyReason
+    && !isSplitActive && !showSettings && !sidebarWorkspaceView && !jiraBoardProject
+    ? extractPccRemoteProfileId(manager.isDraft
+        ? (activePaneCtrl?.selectedPaneAgent ?? selectedAgent)?.id
+        : manager.activeSession?.agentId)
+    : null;
+  const [hiddenRemoteProfiles, setHiddenRemoteProfiles] = useState<Set<string>>(() => new Set());
+  const hasRemotePerformanceSpace = useRemotePerformanceSpace(chatIslandRef, remotePerformanceProfileId, isIsland);
+  const remotePerformanceVisible = !!remotePerformanceProfileId
+    && hasRemotePerformanceSpace && !hiddenRemoteProfiles.has(remotePerformanceProfileId);
+
+  const toggleRemotePerformanceProfile = useCallback((profileId: string) => {
+    setHiddenRemoteProfiles((current) => {
+      const next = new Set(current);
+      if (!next.delete(profileId)) next.add(profileId);
+      return next;
+    });
+  }, []);
+  const remotePerformancePreferences = useMemo<RemotePerformancePreferences>(() => ({
+    hiddenProfiles: hiddenRemoteProfiles,
+    toggleProfile: toggleRemotePerformanceProfile,
+  }), [hiddenRemoteProfiles, toggleRemotePerformanceProfile]);
+  const toggleRemotePerformance = useCallback(() => {
+    if (remotePerformanceProfileId && hasRemotePerformanceSpace) {
+      toggleRemotePerformanceProfile(remotePerformanceProfileId);
+    }
+  }, [hasRemotePerformanceSpace, remotePerformanceProfileId, toggleRemotePerformanceProfile]);
 
   const { activeTools } = settings;
   useEffect(() => {
@@ -1447,6 +1478,7 @@ export function AppLayout() {
                             activeProjectPath={activeProjectPath}
                             splitView={splitView}
                             paneControllerCtx={paneControllerCtx}
+                            remotePerformancePreferences={remotePerformancePreferences}
                             isIsland={isIsland}
                             shouldAnimateTopRowLayout={shouldAnimateTopRowLayout}
                             alwaysOnTop={alwaysOnTop}
@@ -1693,6 +1725,9 @@ export function AppLayout() {
                   upstreamRequestCount={manager.upstreamRequestCount}
                   requestLog={manager.requestLog}
                   title={manager.activeSession?.title}
+                  remotePerformanceVisible={remotePerformanceVisible}
+                  remotePerformanceDisabled={!hasRemotePerformanceSpace}
+                  onToggleRemotePerformance={remotePerformanceProfileId ? toggleRemotePerformance : undefined}
                   titleGenerating={manager.activeSession?.titleGenerating}
                   planMode={activePaneCtrl?.panePlanMode ?? false}
                   permissionMode={activePaneCtrl?.panePermissionMode}
@@ -1709,7 +1744,19 @@ export function AppLayout() {
                   alwaysOnTop={alwaysOnTop}
                   onToggleAlwaysOnTop={handleToggleAlwaysOnTop}
                 />
+                {remotePerformanceProfileId && remotePerformanceVisible && (
+                  <PccRemotePerformancePanel
+                    key={remotePerformanceProfileId}
+                    profileId={remotePerformanceProfileId}
+                    onHide={toggleRemotePerformance}
+                  />
+                )}
               </div>
+              <div
+                data-slot="main-chat-content"
+                className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+                style={remotePerformanceVisible ? { marginInlineEnd: PCC_REMOTE_PERFORMANCE_RAIL_WIDTH_PX } : undefined}
+              >
               {chatSearchOpen && !isContextInspectorOpen && (
                 <ChatSearchBar
                   messages={manager.messages}
@@ -1793,6 +1840,7 @@ export function AppLayout() {
                   </div>
                 </>
               )}
+              </div>
               </>
             ) : (
               <>

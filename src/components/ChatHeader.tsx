@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, Info, Loader2, PanelLeft, X } from "lucide-react";
+import { Activity, ChevronDown, Info, Loader2, PanelLeft, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -31,6 +31,9 @@ interface ChatHeaderProps {
   upstreamRequestCount?: number;
   requestLog?: UpstreamRequestRecord[];
   title?: string;
+  remotePerformanceVisible?: boolean;
+  remotePerformanceDisabled?: boolean;
+  onToggleRemotePerformance?: () => void;
   titleGenerating?: boolean;
   planMode?: boolean;
   permissionMode?: string;
@@ -153,6 +156,9 @@ export const ChatHeader = memo(function ChatHeader({
   upstreamRequestCount,
   requestLog = [],
   title,
+  remotePerformanceVisible,
+  remotePerformanceDisabled,
+  onToggleRemotePerformance,
   titleGenerating,
   planMode,
   permissionMode,
@@ -272,7 +278,7 @@ export const ChatHeader = memo(function ChatHeader({
       ) : null}
 
       {/* Session info, tool picker, and pane close */}
-      {(showDevSeedButton || hasDetails || onClosePane || (activeTools && onToggleTool)) && (
+      {(showDevSeedButton || hasDetails || onClosePane || onToggleRemotePerformance || (activeTools && onToggleTool)) && (
         <div className="ms-auto flex items-center gap-1.5">
           {activeTools && onToggleTool && toolOrder && (
             <ToolPickerMenu
@@ -281,7 +287,25 @@ export const ChatHeader = memo(function ChatHeader({
               availableContextual={availableContextual}
               toolOrder={toolOrder}
               projectPath={projectPath}
+              onToggleRemotePerformance={onToggleRemotePerformance}
+              remotePerformanceVisible={remotePerformanceVisible}
+              remotePerformanceDisabled={remotePerformanceDisabled}
             />
+          )}
+          {onToggleRemotePerformance && !(activeTools && onToggleTool && toolOrder) && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="no-drag size-6 text-muted-foreground hover:text-foreground"
+              aria-label={t("remotePerformance.title")}
+              aria-pressed={!!remotePerformanceVisible}
+              title={t(remotePerformanceDisabled ? "remotePerformance.narrow" : "remotePerformance.title")}
+              disabled={remotePerformanceDisabled}
+              onClick={onToggleRemotePerformance}
+            >
+              <Activity className="size-3.5" />
+            </Button>
           )}
           {onToggleAlwaysOnTop && (
             <WindowPinButton
@@ -417,6 +441,9 @@ export const ChatHeader = memo(function ChatHeader({
   if (prev.upstreamRequestCount !== next.upstreamRequestCount) return false;
   if (prev.requestLog !== next.requestLog) return false;
   if (prev.title !== next.title) return false;
+  if (prev.remotePerformanceVisible !== next.remotePerformanceVisible) return false;
+  if (prev.remotePerformanceDisabled !== next.remotePerformanceDisabled) return false;
+  if (prev.onToggleRemotePerformance !== next.onToggleRemotePerformance) return false;
   if (prev.titleGenerating !== next.titleGenerating) return false;
   if (prev.planMode !== next.planMode) return false;
   if (prev.permissionMode !== next.permissionMode) return false;

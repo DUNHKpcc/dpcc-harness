@@ -1,4 +1,58 @@
 {
+  "remotePerformance": {
+    "title": "Remote performance",
+    "hide": "Collapse into panel switcher",
+    "narrow": "Widen the chat pane to display remote performance",
+    "loading": "Reading remote performance…",
+    "memory": "Memory",
+    "storage": "Storage",
+    "hardware": "Hardware",
+    "cores_one": "{{count}} logical core",
+    "cores_other": "{{count}} logical cores",
+    "processes": "Top 5 processes by CPU",
+    "process": "Process / PID",
+    "noProcesses": "No readable processes",
+    "updated": "Sampled at {{time}}",
+    "interval": "Refreshes every 30s · Home volume",
+    "errors": {
+      "profile_unavailable": "This PCC Remote host profile is unavailable.",
+      "ssh_failed": "SSH sampling failed. Retrying on the next refresh.",
+      "unsupported_platform": "Performance sampling supports Linux and macOS hosts.",
+      "invalid_sample": "The host returned incomplete metrics. Retrying on the next refresh."
+    },
+    "account": {
+      "title": "Remote Claude account",
+      "refresh": "Refresh account & quota",
+      "loading": "Querying account & quota on remote host…",
+      "loggedInGeneric": "Signed in on remote host",
+      "notLoggedIn": "Not signed in on remote host",
+      "fiveHour": "5-hour window",
+      "sevenDay": "7-day total",
+      "sevenDaySonnet": "7-day Sonnet",
+      "sevenDayOpus": "7-day Opus",
+      "extraUsage": "Extra usage",
+      "enabled": "Enabled",
+      "resetSoon": "Resets soon",
+      "resetInMinutes": "Resets in {{minutes}}m",
+      "resetInHours": "Resets in {{hours}}h {{minutes}}m",
+      "resetInDays": "Resets in {{days}}d {{hours}}h",
+      "dpccBadge": "Official gateway",
+      "dpccNotConnected": "Sign in to your DPCC account in this app to view balance.",
+      "quotaStatus": {
+        "not_logged_in": "Run claude auth login on the remote host to view subscription quotas.",
+        "not_oauth": "Authenticated via API key; subscription windows do not apply.",
+        "missing_credentials": "Remote OAuth credentials are not readable (e.g. locked keychain).",
+        "token_expired": "Remote OAuth token expired. Send a message or re-login, then refresh.",
+        "rate_limited": "Quota endpoint rate-limited on remote host. Retrying in 10 minutes.",
+        "request_failed": "Remote quota lookup failed. Try refreshing later."
+      },
+      "errors": {
+        "ssh_failed": "Remote account lookup failed. Try refreshing later.",
+        "claude_missing": "Claude CLI was not found on the remote host.",
+        "invalid_sample": "The remote host returned incomplete account data."
+      }
+    }
+  },
   "questionNavigation": {
     "label": "Question navigation",
     "question": "Question {{number}}",

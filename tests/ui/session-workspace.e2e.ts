@@ -30,6 +30,126 @@ test("shows the dormant Pi model state on a fresh profile", async ({ page }) => 
   await expect(page.locator('[data-slot="model-options-unavailable"]')).toHaveCount(0);
 });
 
+test("keeps PCC Remote performance beside the chat and pauses when hidden", async ({ page, electronApp }) => {
+  const wide = { width: 1440, height: 850 };
+  const narrow = { width: 1080, height: 760 };
+  await page.setViewportSize(wide);
+  await configureRenderer(page);
+  const project = await seedProjectAndSession(page);
+  await page.evaluate(async (projectId) => {
+    await window.claude.agents.save({
+      id: "pcc-remote:performance-fixture",
+      name: "PCC Remote Fixture",
+      engine: "acp",
+      binary: "fixture-cc-remote",
+    });
+    const original = await window.claude.sessions.load(projectId, "playwright-session");
+    if (!original) throw new Error("Missing fixture session");
+    await window.claude.sessions.save({
+      ...original,
+      id: "performance-remote-session",
+      title: "Remote Performance Session",
+      agentId: "pcc-remote:performance-fixture",
+    });
+  }, project.id);
+  await electronApp.evaluate(({ ipcMain }) => {
+    let calls = 0;
+    ipcMain.removeHandler("pcc-remote:performance");
+    ipcMain.handle("pcc-remote:performance", (_event, profileId: string) => {
+      if (profileId !== "performance-fixture") throw new Error("Unexpected PCC Remote profile");
+      calls += 1;
+      return {
+        ok: true,
+        snapshot: {
+          sampledAt: Date.now(), platform: "Linux", architecture: "x86_64",
+          processor: "Fixture CPU", logicalCores: 8, cpuPercent: 24 + calls,
+          memory: { usedBytes: 4 * 1024 ** 3, totalBytes: 16 * 1024 ** 3 },
+          storage: { usedBytes: 100 * 1024 ** 3, totalBytes: 200 * 1024 ** 3 },
+          processes: [{ pid: 42, name: "claude", cpuPercent: 23, memoryBytes: 96 * 1024 ** 2 }],
+        },
+      };
+    });
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.clock.install();
+  await page.locator('[data-sidebar-top-actions="true"]').getByRole("button", { name: "New Chat", exact: true }).click();
+  const panel = page.getByRole("region", { name: "Remote performance" });
+  await expect(panel).toHaveCount(0);
+  await page.locator('button[aria-haspopup="menu"]:has([data-pi-logo="official-badge"])').click();
+  await page.getByRole("menuitem", { name: "PCC Remote Fixture" }).click();
+
+  await expect(panel).toContainText("Fixture CPU");
+  await expect(panel).toContainText("8 logical cores");
+  await expect(panel).toContainText("claude 42");
+  const cpu = panel.getByRole("progressbar", { name: "CPU" });
+  const chat = page.locator('[data-slot="main-chat-content"]');
+  const composer = chat.locator("[data-chat-composer]");
+  await expect(cpu).toHaveAttribute("value", "25");
+  const panelBounds = await panel.boundingBox();
+  expect(panelBounds).not.toBeNull();
+  for (const area of [chat, composer]) {
+    const bounds = await area.boundingBox();
+    expect(bounds).not.toBeNull();
+    expect(bounds!.x + bounds!.width).toBeLessThan(panelBounds!.x);
+  }
+  await page.clock.fastForward(30_000);
+  await expect(cpu).toHaveAttribute("value", "26");
+
+  await page.setViewportSize(narrow);
+  await expect(panel).toHaveCount(0);
+  await expect(chat).toHaveCSS("margin-inline-end", "0px");
+  await page.clock.fastForward(60_000);
+  await page.getByRole("button", { name: "Toggle Panels" }).click();
+  const performanceItem = page.getByRole("menuitem", { name: "Remote performance" });
+  await expect(performanceItem).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await page.setViewportSize(wide);
+  await expect(cpu).toHaveAttribute("value", "27");
+
+  await panel.getByRole("button", { name: "Collapse into panel switcher" }).click();
+  await expect(panel).toHaveCount(0);
+  await page.setViewportSize(narrow);
+  await page.clock.fastForward(60_000);
+  await page.setViewportSize(wide);
+  await page.getByRole("button", { name: "Toggle Panels" }).click();
+  await expect(panel).toHaveCount(0);
+  await performanceItem.click();
+  await expect(cpu).toHaveAttribute("value", "28");
+
+  // Reopening a saved session must resolve its own host, including while dormant.
+  const remoteSession = page.getByRole("button", { name: "Remote Performance Session", exact: true });
+  const piSession = page.getByRole("button", { name: "Playwright Session", exact: true });
+  await remoteSession.click();
+  await expect(panel).toBeVisible();
+  await panel.getByRole("button", { name: "Collapse into panel switcher" }).click();
+  await piSession.click();
+  await page.getByRole("button", { name: "Toggle Panels" }).click();
+  await expect(performanceItem).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await remoteSession.click();
+  await expect(panel).toHaveCount(0);
+  await page.getByRole("button", { name: "Toggle Panels" }).click();
+  await expect(performanceItem).toBeEnabled();
+  await performanceItem.click();
+  await expect(panel).toContainText("Fixture CPU");
+
+  await piSession.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Open in Split View" }).click();
+  const splitChats = page.locator('[data-slot="chat-scroll-container"]');
+  await expect(splitChats).toHaveCount(2);
+  const splitRemoteEntry = page.getByRole("button", { name: "Remote performance", exact: true });
+  await expect(splitRemoteEntry).toBeVisible();
+  await expect(splitRemoteEntry).toBeDisabled();
+  await expect(panel).toHaveCount(0);
+  await page.setViewportSize({ width: 2700, height: 850 });
+  await expect(splitRemoteEntry).toBeEnabled();
+  await expect(panel).toContainText("Fixture CPU");
+  await page.setViewportSize(wide);
+  await expect(splitRemoteEntry).toBeDisabled();
+  await remoteSession.click();
+  await expect(panel).toContainText("Fixture CPU");
+});
+
 test("restores the sidebar from the ACP Agents workspace", async ({ page }) => {
   await configureRenderer(page);
 

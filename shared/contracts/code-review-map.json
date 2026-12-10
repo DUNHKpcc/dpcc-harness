@@ -107,7 +107,7 @@
       ]
     },
     {
-      "contract": "pi-only-runtime",
+      "contract": "agent-runtime-routing",
       "sources": [
         "shared/types/engine.ts",
         "shared/types/registry.ts",
@@ -398,11 +398,16 @@
         "shared/types/pcc-remote.ts",
         "shared/contracts/pcc-remote-schema.ts",
         "electron/src/lib/pcc-remote-config.ts",
+        "electron/src/lib/pcc-remote-performance.ts",
+        "electron/src/lib/pcc-remote-account.ts",
         "electron/src/ipc/pcc-remote.ts",
         "electron/src/preload.ts",
         "src/types/window.d.ts",
         "src/components/PccRemoteLogo.tsx",
         "src/components/settings/PccRemoteConfigPanel.tsx",
+        "src/components/PccRemotePerformancePanel.tsx",
+        "src/components/PccRemoteAccountSection.tsx",
+        "src/lib/pcc-remote-panel-cache.ts",
         "src/components/settings/AgentSettings.tsx",
         "electron-builder.config.js",
         "scripts/bundle-pcc-remote.mjs"
@@ -411,6 +416,8 @@
         "shared/contracts/__tests__/pcc-remote-schema.test.ts",
         "shared/contracts/__tests__/ipc-contract-parity.test.ts",
         "electron/src/lib/__tests__/pcc-remote-config.test.ts",
+        "electron/src/lib/__tests__/pcc-remote-account.test.ts",
+        "src/lib/__tests__/pcc-remote-panel-cache.test.ts",
         "electron/src/lib/__tests__/electron-builder-config.test.ts"
       ]
     }

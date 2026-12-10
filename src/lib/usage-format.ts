@@ -51,6 +51,22 @@ export function formatDuration(sec: number, lang: string): string {
 
 export type HeatmapMode = "daily" | "weekly" | "cumulative";
 
+/** Color ramp (empty -> most), warm brown/orange shared by UsageStatsCard and remote panels. */
+export const HEATMAP_COLORS = [
+  "rgba(125,125,125,0.10)",
+  "#efd9c2",
+  "#e0b487",
+  "#c98a55",
+  "#a9602f",
+] as const;
+
+export const HEATMAP_MONTHS_EN = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+] as const;
+
+export const HEATMAP_MODES: readonly HeatmapMode[] = ["daily", "weekly", "cumulative"];
+
 export interface HeatmapCell {
   /** YYYY-MM-DD, or null for cells beyond today. */
   date: string | null;

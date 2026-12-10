@@ -24,6 +24,7 @@ import type { ChatSession, InstalledAgent, Project, TodoItem, BackgroundAgent } 
 import type { SessionPaneState } from "@/hooks/session/useSessionPane";
 import type { SessionPaneBootstrap } from "@/hooks/session/types";
 import type { PaneControllerContext } from "@/hooks/usePaneController";
+import type { RemotePerformancePreferences } from "@/hooks/useRemotePerformanceSpace";
 import type { SplitViewState } from "@/hooks/useSplitView";
 import type {
   GrabbedElement,
@@ -53,6 +54,7 @@ export interface SplitTopRowItemProps {
   // Split view state
   splitView: SplitViewState;
   paneControllerCtx: PaneControllerContext;
+  remotePerformancePreferences: RemotePerformancePreferences;
 
   // Glass / animation
   isIsland: boolean;
@@ -409,7 +411,7 @@ function SplitTopRowItemInner(props: SplitTopRowItemProps) {
     activeSessionId, activeSession, primaryPane,
     loadSplitPaneBootstrap,
     projects, activeProjectPath,
-    splitView, paneControllerCtx,
+    splitView, paneControllerCtx, remotePerformancePreferences,
     isIsland, shouldAnimateTopRowLayout, alwaysOnTop, onToggleAlwaysOnTop,
     chatFadeStrength, topFadeBackground, titlebarSurfaceColor, bottomFadeBackground,
     splitToolDrag, setSplitToolDrag, commitSplitToolDrop, resetSplitToolDrag,
@@ -499,6 +501,7 @@ function SplitTopRowItemInner(props: SplitTopRowItemProps) {
       session: resolvedSession,
       paneState: resolvedPaneState,
       paneControllerCtx,
+      remotePerformancePreferences,
       isActiveSessionPane,
       widthPercent,
       handleSharePx,

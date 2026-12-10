@@ -141,7 +141,7 @@ export function AppLayout() {
   }, [manager.activeSessionId]);
   const [alwaysOnTop, setAlwaysOnTop] = useState(false);
   const {
-    agents, selectedAgent, saveAgent, deleteAgent, handleAgentChange, lockedEngine, lockedAgentId,
+    agents, selectedAgent, saveAgent, deleteAgent, refreshAgents, handleAgentChange, lockedEngine, lockedAgentId,
     readOnlyReason,
   } = agentState;
   const {
@@ -218,9 +218,21 @@ export function AppLayout() {
     setSidebarWorkspaceView(view);
   }, [setJiraBoardProjectForSpace, setShowSettings, spaceManager.activeSpaceId, splitView]);
 
+  const [pendingEngineDetail, setPendingEngineDetail] = useState<"pi" | "pcc-remote" | null>(null);
+  const [pendingPccRemoteProfileId, setPendingPccRemoteProfileId] = useState<string | null>(null);
+
   const handleOpenSettings = useCallback(() => {
     setSidebarWorkspaceView(null);
+    setPendingEngineDetail(null);
+    setPendingPccRemoteProfileId(null);
     setShowSettings("account");
+  }, [setShowSettings]);
+
+  const handleOpenEngineSettings = useCallback((detail: "pi" | "pcc-remote", profileId?: string) => {
+    setSidebarWorkspaceView(null);
+    setPendingEngineDetail(detail);
+    setPendingPccRemoteProfileId(detail === "pcc-remote" ? (profileId ?? null) : null);
+    setShowSettings("engines");
   }, [setShowSettings]);
 
   // Wrap handleSend to clear grabbed elements after sending
@@ -1148,11 +1160,20 @@ export function AppLayout() {
       {showSettings ? (
         <div className="relative z-10 flex min-w-0 flex-1">
           <SettingsView
-            onClose={() => setShowSettings(false)}
+            onClose={() => {
+              setPendingEngineDetail(null);
+              setPendingPccRemoteProfileId(null);
+              setShowSettings(false);
+            }}
             glassSupported={glassSupported}
             macLiquidGlassSupported={macLiquidGlassSupported}
             onReplayWelcome={handleReplayWelcome}
             initialSection={showSettings}
+            onAgentsChanged={refreshAgents}
+            initialEngineDetail={pendingEngineDetail}
+            onInitialEngineDetailConsumed={() => setPendingEngineDetail(null)}
+            initialPccRemoteProfileId={pendingPccRemoteProfileId}
+            onInitialPccRemoteProfileConsumed={() => setPendingPccRemoteProfileId(null)}
           />
         </div>
       ) : (
@@ -1281,6 +1302,8 @@ export function AppLayout() {
                   agents={agents}
                   onSave={saveAgent}
                   onDelete={deleteAgent}
+                  onRefresh={refreshAgents}
+                  onOpenEngineSettings={handleOpenEngineSettings}
                   showHeading={false}
                 />
               )}

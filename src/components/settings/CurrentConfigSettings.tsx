@@ -3,13 +3,16 @@ import { useTranslation } from "react-i18next";
 import { RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { PiLogo } from "@/components/PiLogo";
+import { PccRemoteLogo } from "@/components/PccRemoteLogo";
 import { ModelLabel } from "@/components/ModelIcon";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SettingsHeader, SettingsSection, SettingsSelect } from "@/components/settings/shared";
 import { buildConfigSourcePatch, shouldApplyConfigSourceRefresh, type ConfigSourceEngine } from "@/components/settings/current-config-settings-utils";
 import { setAppSettingsChecked } from "@/lib/app-settings-ipc";
 import { getVisibleGatewayModels } from "@/lib/gateway-models";
+import { toPccRemoteAgentId, type PccRemoteStatus } from "@/types";
 import type {
   EffectiveCliConfig,
   EffectiveEngineConfig,
@@ -195,10 +198,111 @@ function EngineCard({
   );
 }
 
-export const CurrentConfigSettings = memo(function CurrentConfigSettings() {
+function PccRemoteCurrentConfigCard({
+  status,
+  onOpenSettings,
+}: {
+  status: PccRemoteStatus;
+  onOpenSettings?: () => void;
+}) {
+  const { t } = useTranslation("settings");
+  const enabledProfiles = status.settings.profiles.filter((p) => p.enabled);
+  const binarySourceLabel = status.binary.available
+    ? t(`pccRemote.binarySource.${status.binary.source}`)
+    : t("pccRemote.binarySource.missing");
+
+  return (
+    <SettingsSection icon={PccRemoteLogo} label={t("currentConfig.pccRemote.title")}>
+      <div className="mb-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <p className="min-w-0 text-xs text-muted-foreground">
+          {t("currentConfig.pccRemote.description")}
+        </p>
+        <div className="flex shrink-0 items-center gap-2">
+          <span
+            className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
+              status.binary.available
+                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                : "bg-red-500/15 text-red-700 dark:text-red-300"
+            }`}
+          >
+            {binarySourceLabel}
+            {status.binary.version ? ` · ${status.binary.version.split(" ")[0]}` : ""}
+          </span>
+          {onOpenSettings && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 px-2.5 text-[11px]"
+              onClick={onOpenSettings}
+            >
+              {t("currentConfig.pccRemote.manage")}
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <ConfigRow
+          label={t("currentConfig.pccRemote.binary")}
+          value={status.binary.resolvedPath}
+        />
+        <ConfigRow
+          label={t("currentConfig.pccRemote.activeProfiles")}
+          value={
+            enabledProfiles.length > 0
+              ? t("currentConfig.pccRemote.activeCount", { count: enabledProfiles.length })
+              : t("currentConfig.pccRemote.noneEnabled")
+          }
+          mono={false}
+        />
+        {enabledProfiles.length > 0 ? (
+          <div className="space-y-1.5 pt-1">
+            {enabledProfiles.map((profile) => (
+              <div
+                key={profile.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded border border-foreground/[0.05] bg-foreground/[0.015] px-2.5 py-1.5 text-[11px]"
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="truncate font-medium text-foreground">{profile.name}</span>
+                  <span className="font-mono text-[10px] text-muted-foreground/70">
+                    {toPccRemoteAgentId(profile.id)}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge variant="outline" className="font-mono text-[10px]">
+                    {profile.host || status.fallbackHost || t("pccRemote.noHostBadge")}
+                  </Badge>
+                  <span className="text-[10.5px] text-muted-foreground">
+                    {t("pccRemote.timeoutBadge", {
+                      seconds: Math.round(profile.startupTimeoutMs / 1000),
+                    })}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="rounded border border-dashed border-foreground/10 px-2.5 py-2 text-[11px] text-muted-foreground">
+            {t("currentConfig.pccRemote.emptyHint")}
+          </p>
+        )}
+      </div>
+    </SettingsSection>
+  );
+}
+
+interface CurrentConfigSettingsProps {
+  onNavigateToEngines?: (detail?: "pi" | "pcc-remote") => void;
+}
+
+export const CurrentConfigSettings = memo(function CurrentConfigSettings({
+  onNavigateToEngines,
+}: CurrentConfigSettingsProps) {
   const { t } = useTranslation("settings");
   const [data, setData] = useState<EffectiveCliConfig | null>(null);
   const [models, setModels] = useState<EffectiveCliModels | null>(null);
+  const [pccRemoteStatus, setPccRemoteStatus] = useState<PccRemoteStatus | null>(null);
   const [piConfigSource, setPiConfigSource] = useState<CliConfigSource>("default");
   const [refreshing, setRefreshing] = useState(false);
   const [savingSource, setSavingSource] = useState<ConfigSourceEngine | null>(null);
@@ -210,14 +314,16 @@ export const CurrentConfigSettings = memo(function CurrentConfigSettings() {
     try {
       // Effective config resolves instantly; the model lists hit /v1/models, so
       // fetch both together and let the slower one gate the spinner.
-      const [cfg, mdl, settings] = await Promise.all([
+      const [cfg, mdl, settings, remoteStatus] = await Promise.all([
         window.claude.ccConfig.effective(),
         window.claude.ccConfig.models(),
         window.claude.settings.get(),
+        window.claude.pccRemote.getStatus().catch(() => null),
       ]);
       if (!shouldApplyConfigSourceRefresh(requestId, refreshRequestIdRef.current)) return;
       setData(cfg);
       setModels(mdl);
+      setPccRemoteStatus(remoteStatus);
       setPiConfigSource(settings?.piCliConfigSource ?? "default");
     } finally {
       if (shouldApplyConfigSourceRefresh(requestId, refreshRequestIdRef.current)) {
@@ -295,7 +401,16 @@ export const CurrentConfigSettings = memo(function CurrentConfigSettings() {
                 selectedSource={piConfigSource}
                 savingSource={savingSource === "pi"}
                 onSourceChange={(source) => void updateConfigSource("pi", source)}
+                first
               />
+              {pccRemoteStatus && (
+                <PccRemoteCurrentConfigCard
+                  status={pccRemoteStatus}
+                  onOpenSettings={
+                    onNavigateToEngines ? () => onNavigateToEngines("pcc-remote") : undefined
+                  }
+                />
+              )}
             </>
           )}
         </div>

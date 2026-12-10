@@ -11,7 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { BUILTIN_PI_AGENT, BUILTIN_PI_AGENT_ID } from "@/types";
+import { BUILTIN_PI_AGENT, BUILTIN_PI_AGENT_ID, isPccRemoteAgentId } from "@/types";
 import type { EngineId, InstalledAgent } from "@/types";
 import { AgentIcon } from "@/components/AgentIcon";
 import { getAgentIcon } from "@/lib/engine-icons";
@@ -71,8 +71,16 @@ export const EnginePickerDropdown = memo(function EnginePickerDropdown({
     );
   };
 
-  const firstPartyAgents = agents.filter((agent) => agent.engine === "acp" && agent.builtIn);
-  const acpAgents = agents.filter((agent) => agent.engine === "acp" && !agent.builtIn);
+  const firstPartyAgents = agents
+    .filter((agent) => agent.engine === "acp" && (agent.builtIn || isPccRemoteAgentId(agent.id)))
+    .sort((a, b) => {
+      if (a.builtIn && !b.builtIn) return -1;
+      if (!a.builtIn && b.builtIn) return 1;
+      return a.name.localeCompare(b.name);
+    });
+  const acpAgents = agents.filter(
+    (agent) => agent.engine === "acp" && !agent.builtIn && !isPccRemoteAgentId(agent.id),
+  );
 
   return (
     <DropdownMenu>

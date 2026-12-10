@@ -1,4 +1,4 @@
-import { memo, useState, useCallback } from "react";
+import { memo, useState, useCallback, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import {
   Bot,
@@ -11,6 +11,7 @@ import {
   Shield,
   ClipboardPaste,
   Store,
+  SlidersHorizontal,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,9 +33,14 @@ import {
 } from "@/components/ui/tooltip";
 import { IconPicker } from "@/components/IconPicker";
 import { AgentIcon } from "@/components/AgentIcon";
+import { PccRemoteLogo } from "@/components/PccRemoteLogo";
 import { AgentStore } from "@/components/settings/AgentStore";
 import { getAgentIcon } from "@/lib/engine-icons";
-import type { InstalledAgent } from "@/types";
+import {
+  extractPccRemoteProfileId,
+  isPccRemoteAgentId,
+  type InstalledAgent,
+} from "@/types";
 
 // ── Types ──
 
@@ -42,6 +48,8 @@ interface AgentSettingsProps {
   agents: InstalledAgent[];
   onSave: (agent: InstalledAgent) => Promise<{ ok?: boolean; error?: string }>;
   onDelete: (id: string) => Promise<{ ok?: boolean; error?: string }>;
+  onRefresh: () => Promise<void>;
+  onOpenEngineSettings?: (detail: "pi" | "pcc-remote", profileId?: string) => void;
   showHeading?: boolean;
 }
 
@@ -106,6 +114,79 @@ function agentToForm(agent: InstalledAgent): FormState {
   };
 }
 
+function extractPccRemoteHostFromArgs(args: string[] | undefined): string | null {
+  if (!args || args.length === 0) return null;
+  const hostIdx = args.indexOf("--host");
+  if (hostIdx !== -1 && args[hostIdx + 1]?.trim()) {
+    return args[hostIdx + 1].trim();
+  }
+  return null;
+}
+
+// ── Built-in Agent Card (Unified Pi & PCC Remote layout) ──
+
+const BuiltInAgentCard = memo(function BuiltInAgentCard({
+  icon,
+  name,
+  subtitle,
+  onConfigure,
+  onDelete,
+}: {
+  icon: ReactNode;
+  name: string;
+  subtitle: string;
+  onConfigure?: () => void;
+  onDelete?: () => void;
+}) {
+  const { t } = useTranslation("settings");
+  return (
+    <div className="group flex items-center gap-3 rounded-lg border border-foreground/[0.04] bg-foreground/[0.02] px-4 py-3 transition-colors hover:border-foreground/[0.08]">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-muted/40 text-foreground/60">
+        {icon}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex items-center gap-2">
+          <span className="truncate text-sm font-medium text-foreground">{name}</span>
+          <Badge variant="secondary" className="gap-1 text-[10px]">
+            <Shield className="h-2.5 w-2.5" />
+            {t("agents.builtIn")}
+          </Badge>
+        </div>
+        <span className="truncate text-xs text-muted-foreground">{subtitle}</span>
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5">
+        {onDelete && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                className="text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100"
+                onClick={onDelete}
+              >
+                <Trash2 className="h-3 w-3" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top" className="text-xs">{t("agents.delete")}</TooltipContent>
+          </Tooltip>
+        )}
+        {onConfigure && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 shrink-0 gap-1.5 px-2.5 text-xs"
+            onClick={onConfigure}
+          >
+            <SlidersHorizontal className="h-3 w-3" />
+            {t("agents.configure")}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+});
+
 // ── Agent Card ──
 
 const AgentCard = memo(function AgentCard({
@@ -118,12 +199,14 @@ const AgentCard = memo(function AgentCard({
   onDelete: () => void;
 }) {
   const { t } = useTranslation("settings");
-  const isBuiltIn = agent.builtIn === true;
+  const isBuiltInPi = agent.builtIn === true;
+  const isPccRemote = isPccRemoteAgentId(agent.id);
+  const showBuiltInBadge = isBuiltInPi || isPccRemote;
 
   return (
     <div
       className={`group flex items-start gap-3 rounded-lg border px-4 py-3 transition-colors ${
-        isBuiltIn
+        showBuiltInBadge
           ? "border-foreground/[0.04] bg-foreground/[0.02]"
           : "border-foreground/[0.06] hover:border-foreground/[0.1]"
       }`}
@@ -139,7 +222,7 @@ const AgentCard = memo(function AgentCard({
           <span className="truncate text-sm font-medium text-foreground">
             {agent.name}
           </span>
-          {isBuiltIn && (
+          {showBuiltInBadge && (
             <Badge variant="secondary" className="gap-1 text-[10px]">
               <Shield className="h-2.5 w-2.5" />
               {t("agents.builtIn")}
@@ -157,8 +240,8 @@ const AgentCard = memo(function AgentCard({
         )}
       </div>
 
-      {/* Actions — hidden for built-in agents */}
-      {!isBuiltIn && (
+      {/* Actions — hidden for protected built-in Pi; PCC Remote profiles jump to Settings -> SDK */}
+      {!isBuiltInPi && (
         <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
           <Tooltip>
             <TooltipTrigger asChild>
@@ -486,9 +569,12 @@ export const AgentSettings = memo(function AgentSettings({
   agents,
   onSave,
   onDelete,
+  onRefresh,
+  onOpenEngineSettings,
   showHeading = true,
 }: AgentSettingsProps) {
   const { t } = useTranslation("settings");
+  const [activeTab, setActiveTab] = useState<"store" | "my-agents">("store");
   const [editingAgent, setEditingAgent] = useState<InstalledAgent | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
@@ -498,9 +584,20 @@ export const AgentSettings = memo(function AgentSettings({
 
   const handleConfirmDelete = useCallback(async () => {
     if (!deleteConfirmId) return;
-    await onDelete(deleteConfirmId);
+    const pccProfileId = extractPccRemoteProfileId(deleteConfirmId);
+    if (pccProfileId) {
+      const status = await window.claude.pccRemote.getStatus();
+      const nextProfiles = status.settings.profiles.filter((p) => p.id !== pccProfileId);
+      await window.claude.pccRemote.saveSettings({
+        ...status.settings,
+        profiles: nextProfiles,
+      });
+      await onRefresh();
+    } else {
+      await onDelete(deleteConfirmId);
+    }
     setDeleteConfirmId(null);
-  }, [deleteConfirmId, onDelete]);
+  }, [deleteConfirmId, onDelete, onRefresh]);
 
   // Show form view when creating or editing (replaces entire view, no tabs)
   if (isCreating) {
@@ -527,16 +624,25 @@ export const AgentSettings = memo(function AgentSettings({
     );
   }
 
-  // Sort: built-in first, then alphabetical
+  // Sort: built-in Pi first, built-in PCC Remote profiles second, then third-party alphabetical
   const sorted = [...agents].sort((a, b) => {
-    if (a.builtIn && !b.builtIn) return -1;
-    if (!a.builtIn && b.builtIn) return 1;
+    const rank = (agent: InstalledAgent) =>
+      agent.builtIn ? 0 : isPccRemoteAgentId(agent.id) ? 1 : 2;
+    const diff = rank(a) - rank(b);
+    if (diff !== 0) return diff;
     return a.name.localeCompare(b.name);
   });
+  const builtInAgents = sorted.filter((a) => a.builtIn || isPccRemoteAgentId(a.id));
+  const customAgents = sorted.filter((a) => !a.builtIn && !isPccRemoteAgentId(a.id));
+  const hasEnabledPccRemote = sorted.some((a) => isPccRemoteAgentId(a.id));
 
   return (
     <div className="flex h-full flex-col">
-      <Tabs defaultValue="store" className="flex min-h-0 flex-1 flex-col">
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => setActiveTab(value as "store" | "my-agents")}
+        className="flex min-h-0 flex-1 flex-col"
+      >
         {/* Header: title + description + tabs in one bordered section */}
         <div className="border-b border-foreground/[0.06] px-6">
           {showHeading && (
@@ -586,7 +692,52 @@ export const AgentSettings = memo(function AgentSettings({
             {/* Agent list */}
             <ScrollArea className="min-h-0 flex-1">
               <div className="space-y-2 px-6 py-4">
-                {sorted.map((agent) => (
+                {builtInAgents.map((agent) => {
+                  const pccProfileId = extractPccRemoteProfileId(agent.id);
+                  if (agent.builtIn) {
+                    return (
+                      <BuiltInAgentCard
+                        key={agent.id}
+                        icon={<AgentIcon icon={getAgentIcon(agent)} />}
+                        name={agent.name}
+                        subtitle={t("agents.piBuiltInSubtitle")}
+                        onConfigure={
+                          onOpenEngineSettings ? () => onOpenEngineSettings("pi") : undefined
+                        }
+                      />
+                    );
+                  }
+                  const host = extractPccRemoteHostFromArgs(agent.args);
+                  return (
+                    <BuiltInAgentCard
+                      key={agent.id}
+                      icon={<AgentIcon icon={getAgentIcon(agent)} />}
+                      name={agent.name}
+                      subtitle={
+                        host
+                          ? t("agents.pccRemoteHostSubtitle", { host })
+                          : t("agents.pccRemoteDefaultSubtitle")
+                      }
+                      onConfigure={
+                        onOpenEngineSettings
+                          ? () => onOpenEngineSettings("pcc-remote", pccProfileId ?? undefined)
+                          : undefined
+                      }
+                      onDelete={() => setDeleteConfirmId(agent.id)}
+                    />
+                  );
+                })}
+                {!hasEnabledPccRemote && (
+                  <BuiltInAgentCard
+                    icon={<PccRemoteLogo size={20} />}
+                    name="PCC Remote"
+                    subtitle={t("agents.pccRemoteUnconfiguredHint")}
+                    onConfigure={
+                      onOpenEngineSettings ? () => onOpenEngineSettings("pcc-remote") : undefined
+                    }
+                  />
+                )}
+                {customAgents.map((agent) => (
                   <AgentCard
                     key={agent.id}
                     agent={agent}

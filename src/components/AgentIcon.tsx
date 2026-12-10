@@ -1,7 +1,8 @@
 import { Bot } from "lucide-react";
 import { resolveLucideIcon } from "@/lib/icon-utils";
-import { PI_OFFICIAL_ICON } from "@/types";
+import { PI_OFFICIAL_ICON, PCC_REMOTE_ICON } from "@/types";
 import { PiLogo } from "@/components/PiLogo";
+import { PccRemoteLogo } from "@/components/PccRemoteLogo";
 
 interface AgentIconProps {
   icon?: string;
@@ -16,6 +17,9 @@ interface AgentIconProps {
 export function AgentIcon({ icon, size = 16, className }: AgentIconProps) {
   if (icon === PI_OFFICIAL_ICON) {
     return <PiLogo size={size} className={className} />;
+  }
+  if (icon === PCC_REMOTE_ICON) {
+    return <PccRemoteLogo size={size} className={className} />;
   }
 
   if (!icon) {

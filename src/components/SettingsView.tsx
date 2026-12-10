@@ -12,9 +12,10 @@ import {
   ArrowLeft,
   Smartphone,
   Contact,
+  Cpu,
+  FileSliders,
 } from "lucide-react";
 import { PccAgentLogo } from "@/components/PccAgentLogo";
-import { PiLogo } from "@/components/PiLogo";
 import { WeChatSettings } from "@/components/settings/WeChatSettings";
 import { AppearanceSettings } from "@/components/settings/AppearanceSettings";
 import { GeneralSettings } from "@/components/settings/GeneralSettings";
@@ -51,9 +52,9 @@ const NAV_ITEMS: NavItem[] = [
   { id: "general", labelKey: "nav.general", icon: SlidersHorizontal },
   { id: "appearance", labelKey: "nav.appearance", icon: Palette },
   { id: "notifications", labelKey: "nav.notifications", icon: Bell },
-  { id: "engines", labelKey: "nav.engines", icon: PiLogo },
+  { id: "engines", labelKey: "nav.engines", icon: Cpu },
   { id: "wechat", labelKey: "nav.wechat", icon: Smartphone },
-  { id: "current-config", labelKey: "nav.currentConfig", icon: PiLogo },
+  { id: "current-config", labelKey: "nav.currentConfig", icon: FileSliders },
   { id: "custom-agents", labelKey: "nav.customAgents", icon: Users, comingSoon: true },
   { id: "advanced", labelKey: "nav.advanced", icon: Wrench },
   { id: "contact", labelKey: "nav.contact", icon: Contact },
@@ -70,6 +71,14 @@ interface SettingsViewProps {
   onReplayWelcome: () => void;
   /** Open directly to a specific section. */
   initialSection?: SettingsSection;
+  /** Refresh live ACP agent list after built-in runtime profile changes (e.g. PCC Remote). */
+  onAgentsChanged?: () => Promise<void>;
+  /** Optional SDK sub-panel to open directly (e.g. "pcc-remote"). */
+  initialEngineDetail?: "pi" | "pcc-remote" | null;
+  onInitialEngineDetailConsumed?: () => void;
+  /** Optional PCC Remote profile ID to edit immediately upon opening SDK settings. */
+  initialPccRemoteProfileId?: string | null;
+  onInitialPccRemoteProfileConsumed?: () => void;
 }
 
 // ── Component ──
@@ -80,9 +89,17 @@ export const SettingsView = memo(function SettingsView({
   macLiquidGlassSupported,
   onReplayWelcome,
   initialSection,
+  onAgentsChanged,
+  initialEngineDetail,
+  onInitialEngineDetailConsumed,
+  initialPccRemoteProfileId,
+  onInitialPccRemoteProfileConsumed,
 }: SettingsViewProps) {
   const { t } = useTranslation("settings");
   const [activeSection, setActiveSection] = useState<SettingsSection>(initialSection ?? "account");
+  const [pendingEngineDetail, setPendingEngineDetail] = useState<"pi" | "pcc-remote" | null>(
+    initialEngineDetail ?? null,
+  );
   const settingsNavTopPaddingClass = isMac ? "pt-[3.25rem]" : "pt-2";
   const settingsContentTopPaddingClass = isMac ? "pt-[3.25rem]" : "pt-2";
 
@@ -154,10 +171,25 @@ export const SettingsView = memo(function SettingsView({
           <EngineSettings
             appSettings={appSettings}
             onUpdateAppSettings={updateAppSettings}
+            onAgentsChanged={onAgentsChanged}
+            initialDetail={pendingEngineDetail}
+            onInitialDetailConsumed={() => {
+              setPendingEngineDetail(null);
+              onInitialEngineDetailConsumed?.();
+            }}
+            initialPccRemoteProfileId={initialPccRemoteProfileId}
+            onInitialPccRemoteProfileConsumed={onInitialPccRemoteProfileConsumed}
           />
         );
       case "current-config":
-        return <CurrentConfigSettings />;
+        return (
+          <CurrentConfigSettings
+            onNavigateToEngines={(detail) => {
+              setPendingEngineDetail(detail ?? null);
+              setActiveSection("engines");
+            }}
+          />
+        );
       case "advanced":
         return (
           <AdvancedSettings
@@ -191,7 +223,20 @@ export const SettingsView = memo(function SettingsView({
       default:
         return null;
     }
-  }, [activeSection, appSettings, updateAppSettings, glassSupported, macLiquidGlassSupported, onReplayWelcome, t]);
+  }, [
+    activeSection,
+    appSettings,
+    updateAppSettings,
+    glassSupported,
+    macLiquidGlassSupported,
+    onReplayWelcome,
+    onAgentsChanged,
+    pendingEngineDetail,
+    onInitialEngineDetailConsumed,
+    initialPccRemoteProfileId,
+    onInitialPccRemoteProfileConsumed,
+    t,
+  ]);
 
   return (
     <div className="flex h-full w-full flex-1 flex-col overflow-hidden rounded-none bg-background">

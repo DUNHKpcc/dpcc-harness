@@ -559,6 +559,14 @@
       "showOlder": "显示更早版本",
       "showLess": "收起早期版本",
       "entries": {
+        "v3_1_0": {
+          "title": "PCC Remote 远程转发、问题导航与消息删除",
+          "pccRemote": "新增基于 SSH 的 PCC Remote，支持多主机配置、引导部署与诊断、真实进程转发（模型与登录态留在远端，文件与本地工具留在本机），并在输入框中提供原生 Claude 模型菜单。",
+          "pccRemoteTelemetry": "在侧边面板查看远端主机 CPU、内存、磁盘、高占用进程、Claude 订阅配额窗口与每日 Token 活动热力图；全部在远端本地计算，本机零直连请求且不外泄对话内容。",
+          "questionNavigation": "长对话支持内置问题导航快捷跳转，并在设置、引导与输入框中统一简化 Agent 权限行为选择。",
+          "messageDeletion": "支持直接在对话历史中删除单条本地消息或整段助手回复。",
+          "modelAndSessionReliability": "补充最新 DPCC Claude 5.x 自适应思考与 GPT 6.x 模型上下文窗口支持，保持模式与思考深度控件相互独立，改进错误归类与输入框上方渐变边界。"
+        },
         "v3_0_3": {
           "title": "统一附件展示、窗口置顶与可靠重试",
           "attachmentTiles": "图片与文件在输入框和已发送消息中统一显示为可横向滚动的附件卡片，拖入文件夹时显示实际总大小。",

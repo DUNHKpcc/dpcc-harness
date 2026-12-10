@@ -559,6 +559,14 @@
       "showOlder": "Show older releases",
       "showLess": "Hide older releases",
       "entries": {
+        "v3_1_0": {
+          "title": "PCC Remote over SSH, question navigation and message deletion",
+          "pccRemote": "Connect to remote Claude Code hosts over SSH with saved profiles, guided setup and diagnostics, real process forwarding that keeps workspace files and local tools on your machine, and native Claude model menus in the composer.",
+          "pccRemoteTelemetry": "Inspect remote host CPU, memory, storage, top processes, Claude subscription quota windows, and daily token activity heatmaps—computed entirely on the remote server with zero local outbound requests or transcript export.",
+          "questionNavigation": "Jump between your questions in long chats with a built-in question navigator, and choose clearer, unified agent permission behaviors across Settings, onboarding, and the composer.",
+          "messageDeletion": "Delete individual local messages or an entire assistant reply directly from your conversation history.",
+          "modelAndSessionReliability": "Added adaptive thinking and context-window support for the latest DPCC Claude 5.x and GPT 6.x models, kept mode and thinking controls independent, improved error classification, and refined transcript fade spacing."
+        },
         "v3_0_3": {
           "title": "Unified attachments, window pinning and reliable retries",
           "attachmentTiles": "Images and files now share a consistent, horizontally scrollable attachment row in the composer and sent messages; dropped folders show their actual total size.",

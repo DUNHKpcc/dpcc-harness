@@ -492,6 +492,22 @@ contextBridge.exposeInMainWorld("claude", {
     },
     listSshHosts: () => ipcRenderer.invoke("pcc-remote:list-ssh-hosts"),
     pickBinary: () => ipcRenderer.invoke("pcc-remote:pick-binary"),
+    probeDesktop: (profileId: string) => ipcRenderer.invoke("pcc-remote:desktop-probe", profileId),
+    startDesktop: (request: unknown) => ipcRenderer.invoke("pcc-remote:desktop-start", request),
+    stopDesktop: (sessionId: string) => ipcRenderer.invoke("pcc-remote:desktop-stop", sessionId),
+    provisionDesktop: (request: unknown) => ipcRenderer.invoke("pcc-remote:desktop-provision", request),
+    launchDesktopApp: (request: unknown) => ipcRenderer.invoke("pcc-remote:desktop-launch-app", request),
+    openNativeRdp: (request: unknown) => ipcRenderer.invoke("pcc-remote:desktop-open-native-rdp", request),
+    onDesktopStatus: (cb: (event: unknown) => void) => {
+      const listener = (_event: IpcRendererEvent, data: unknown) => cb(data);
+      ipcRenderer.on("pcc-remote:desktop-status", listener);
+      return () => ipcRenderer.removeListener("pcc-remote:desktop-status", listener);
+    },
+    onDesktopProvisionProgress: (cb: (event: unknown) => void) => {
+      const listener = (_event: IpcRendererEvent, data: unknown) => cb(data);
+      ipcRenderer.on("pcc-remote:desktop-provision-progress", listener);
+      return () => ipcRenderer.removeListener("pcc-remote:desktop-provision-progress", listener);
+    },
   },
 });
 

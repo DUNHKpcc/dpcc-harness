@@ -20,6 +20,17 @@ import type { FilePreviewResult } from "@shared/types/file-preview";
 import type {
   PccRemoteClaudeAccountRequestOptions,
   PccRemoteClaudeAccountResult,
+  PccRemoteDesktopLaunchAppRequest,
+  PccRemoteDesktopLaunchAppResult,
+  PccRemoteDesktopOpenNativeRdpRequest,
+  PccRemoteDesktopOpenNativeRdpResult,
+  PccRemoteDesktopProbeResult,
+  PccRemoteDesktopProvisionProgressEvent,
+  PccRemoteDesktopProvisionRequest,
+  PccRemoteDesktopProvisionResult,
+  PccRemoteDesktopStartRequest,
+  PccRemoteDesktopStartResult,
+  PccRemoteDesktopStatusEvent,
   PccRemoteDoctorRequest,
   PccRemoteDoctorResult,
   PccRemotePerformanceResult,
@@ -478,6 +489,14 @@ declare global {
         onProvisionProgress: (cb: (event: PccRemoteProvisionProgressEvent) => void) => () => void;
         listSshHosts: () => Promise<SshConfigHostSuggestion[]>;
         pickBinary: () => Promise<{ canceled: boolean; path?: string }>;
+        probeDesktop: (profileId: string) => Promise<PccRemoteDesktopProbeResult>;
+        startDesktop: (request: PccRemoteDesktopStartRequest) => Promise<PccRemoteDesktopStartResult>;
+        stopDesktop: (sessionId: string) => Promise<{ ok: boolean }>;
+        provisionDesktop: (request: PccRemoteDesktopProvisionRequest) => Promise<PccRemoteDesktopProvisionResult>;
+        launchDesktopApp: (request: PccRemoteDesktopLaunchAppRequest) => Promise<PccRemoteDesktopLaunchAppResult>;
+        openNativeRdp: (request: PccRemoteDesktopOpenNativeRdpRequest) => Promise<PccRemoteDesktopOpenNativeRdpResult>;
+        onDesktopStatus: (cb: (event: PccRemoteDesktopStatusEvent) => void) => () => void;
+        onDesktopProvisionProgress: (cb: (event: PccRemoteDesktopProvisionProgressEvent) => void) => () => void;
       };
     };
   }

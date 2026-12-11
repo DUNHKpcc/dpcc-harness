@@ -1,4 +1,4 @@
-import { BrowserWindow, dialog, ipcMain } from "electron";
+import { BrowserWindow, dialog, ipcMain, shell } from "electron";
 import {
   getPccRemoteStatus,
   listSshConfigHosts,
@@ -9,8 +9,21 @@ import {
 import { runPccRemoteProvision } from "../lib/pcc-remote-provision";
 import { getPccRemotePerformance } from "../lib/pcc-remote-performance";
 import { getPccRemoteClaudeAccount } from "../lib/pcc-remote-account";
+import {
+  launchPccRemoteDesktopApp,
+  openPccRemoteNativeRdp,
+  probePccRemoteDesktop,
+  provisionPccRemoteDesktop,
+  startPccRemoteDesktop,
+  stopAllPccRemoteDesktops,
+  stopPccRemoteDesktop,
+} from "../lib/pcc-remote-desktop";
 import { safeSend } from "../lib/safe-send";
 import { reportError } from "../lib/error-utils";
+
+export function disposeAllDesktops(): Promise<void> {
+  return stopAllPccRemoteDesktops();
+}
 
 export function register(getMainWindow: () => BrowserWindow | null): void {
   // Re-sync enabled PCC Remote profiles on startup so moved/upgraded packaged
@@ -67,5 +80,42 @@ export function register(getMainWindow: () => BrowserWindow | null): void {
       return { canceled: true };
     }
     return { canceled: false, path: result.filePaths[0] };
+  });
+
+  ipcMain.handle("pcc-remote:desktop-probe", async (_event, profileId: unknown) => {
+    return probePccRemoteDesktop(profileId);
+  });
+
+  ipcMain.handle("pcc-remote:desktop-start", async (_event, request: unknown) => {
+    return startPccRemoteDesktop(request, {
+      onStatus: (status) => {
+        safeSend(getMainWindow, "pcc-remote:desktop-status", status);
+      },
+    });
+  });
+
+  ipcMain.handle("pcc-remote:desktop-stop", async (_event, sessionId: unknown) => {
+    return stopPccRemoteDesktop(sessionId);
+  });
+
+  ipcMain.handle("pcc-remote:desktop-provision", async (_event, request: unknown) => {
+    return provisionPccRemoteDesktop(request, {
+      onProgress: (progress) => {
+        safeSend(getMainWindow, "pcc-remote:desktop-provision-progress", progress);
+      },
+    });
+  });
+
+  ipcMain.handle("pcc-remote:desktop-launch-app", async (_event, request: unknown) => {
+    return launchPccRemoteDesktopApp(request);
+  });
+
+  ipcMain.handle("pcc-remote:desktop-open-native-rdp", async (_event, request: unknown) => {
+    return openPccRemoteNativeRdp(request, {
+      openPath: (filePath) => shell.openPath(filePath),
+      onStatus: (status) => {
+        safeSend(getMainWindow, "pcc-remote:desktop-status", status);
+      },
+    });
   });
 }

@@ -1319,6 +1319,7 @@ if (hasSingleInstanceLock) {
 function teardownSessionsAndTerminals(reason: string): void {
   log("CLEANUP", `Teardown sessions/terminals (${reason})`);
   try { acpSessionsIpc.stopAll(); } catch (err) { reportError("CLEANUP", err, { context: "acp-stopAll", reason }); }
+  try { void pccRemoteIpc.disposeAllDesktops(); } catch (err) { reportError("CLEANUP", err, { context: "pcc-remote-desktops", reason }); }
   try { filesIpc.disposeAllProjectWatchers(); } catch (err) { reportError("CLEANUP", err, { context: "file-watchers", reason }); }
 
   for (const [terminalId, term] of terminals) {

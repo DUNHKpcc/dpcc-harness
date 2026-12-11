@@ -956,6 +956,10 @@
       "retry": "Retry Setup",
       "done": "Done",
       "succeeded": "Remote setup and verification passed (Claude Code {{version}})",
+      "wslSetupTitle": "Windows PowerShell (Run as Administrator)",
+      "wslSetupHint": "After enabling WSL and installing Ubuntu (reboot if prompted), click Retry Setup to auto-switch SSH to WSL and deploy Claude Code. Remote Desktop will still use native Windows RDP.",
+      "copyCommand": "Copy",
+      "copiedCommand": "Copied",
       "steps": {
         "ssh": "Verify passwordless SSH & remote environment",
         "install": "Install / update remote Claude Code CLI",
@@ -976,6 +980,9 @@
         "configure_failed": "Failed to update remote ~/.claude/settings.json (requires node or python3 on remote)",
         "remote_claude_missing": "claude binary was still not found on remote PATH or ~/.local/bin",
         "remote_claude_outdated": "Remote claude CLI is still older than 2.1.248",
+        "windows_wsl_required": "Remote host is native Windows without WSL enabled — enable WSL first so PCC Remote can run Claude Code inside WSL",
+        "windows_wsl_distro_missing": "WSL is enabled on the remote Windows host, but no Linux distribution (e.g. Ubuntu) is installed yet",
+        "windows_wsl_admin_required": "WSL is ready on the remote Windows host, but switching OpenSSH DefaultShell to WSL requires Administrator privileges",
         "timeout": "Remote setup timed out — check server network connectivity",
         "unknown": "Remote setup failed — check logs above"
       }

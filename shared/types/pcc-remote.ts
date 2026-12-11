@@ -200,7 +200,10 @@ export type PccRemoteProvisionErrorCode =
   | "ssh_password_invalid"
   | "pubkey_setup_failed"
   | "install_failed"
-  | "configure_failed";
+  | "configure_failed"
+  | "windows_wsl_required"
+  | "windows_wsl_distro_missing"
+  | "windows_wsl_admin_required";
 
 export interface PccRemoteProvisionResult {
   ok: boolean;
@@ -208,6 +211,8 @@ export interface PccRemoteProvisionResult {
   remoteClaudeVersion: string | null;
   upstreamConfigured: PccRemoteProvisionUpstreamMode;
   output: string;
+  /** Copyable elevated PowerShell command when a Windows remote host needs WSL enabled/configured. */
+  wslSetupCommand?: string;
   errorCode?: PccRemoteProvisionErrorCode;
   durationMs: number;
 }
@@ -308,3 +313,175 @@ export interface PccRemoteClaudeAccountRequestOptions {
 export type PccRemoteClaudeAccountResult =
   | { ok: true; snapshot: PccRemoteClaudeAccountSnapshot }
   | { ok: false; error: "profile_unavailable" | "ssh_failed" | "claude_missing" | "invalid_sample" };
+
+// ── PCC Remote Visual Desktop (Windows RDP via IronRDP WASM + Linux VNC/Xvfb via noVNC) ──
+
+export type PccRemoteDesktopOs = "linux" | "windows" | "darwin" | "unknown";
+
+export type PccRemoteDesktopProtocol = "vnc" | "rdp";
+
+export type PccRemoteDesktopLinuxMode = "auto" | "existing-vnc" | "xvfb";
+
+export type PccRemoteDesktopLinuxPackageManager =
+  | "apt"
+  | "dnf"
+  | "yum"
+  | "pacman"
+  | "apk"
+  | "zypper";
+
+export interface PccRemoteDesktopLinuxProbe {
+  hasXvfb: boolean;
+  hasX11vnc: boolean;
+  hasTigerVnc: boolean;
+  existingVncPorts: number[];
+  existingDisplays: string[];
+  windowManagers: string[];
+  canAutoInstall: boolean;
+  packageManager: PccRemoteDesktopLinuxPackageManager | null;
+}
+
+export interface PccRemoteDesktopWindowsProbe {
+  rdpEnabled: boolean;
+  rdpPort: number;
+  termServiceRunning: boolean;
+  nlaEnabled: boolean;
+  defaultUsername: string | null;
+  /** Target host for SSH `-L` inside remote host (`127.0.0.1` or WSL2 Windows gateway IP). */
+  rdpTargetHost?: string;
+}
+
+export interface PccRemoteDesktopProbeSnapshot {
+  os: PccRemoteDesktopOs;
+  /** True when SSH lands inside WSL on a Windows host (PCC Remote runs in WSL, desktop uses Windows RDP). */
+  isWsl?: boolean;
+  hostname: string | null;
+  recommendedProtocol: PccRemoteDesktopProtocol | null;
+  linux?: PccRemoteDesktopLinuxProbe;
+  windows?: PccRemoteDesktopWindowsProbe;
+}
+
+export type PccRemoteDesktopProbeResult =
+  | { ok: true; probe: PccRemoteDesktopProbeSnapshot }
+  | { ok: false; error: "profile_unavailable" | "ssh_failed" | "unsupported_os" | "timeout"; message?: string };
+
+export interface PccRemoteDesktopStartRequest {
+  profileId: string;
+  protocol?: "auto" | PccRemoteDesktopProtocol;
+  linuxMode?: PccRemoteDesktopLinuxMode;
+  vncPort?: number;
+  rdpPort?: number;
+  width?: number;
+  height?: number;
+}
+
+export interface PccRemoteDesktopSession {
+  sessionId: string;
+  profileId: string;
+  os: PccRemoteDesktopOs;
+  protocol: PccRemoteDesktopProtocol;
+  mode: "existing-vnc" | "xvfb" | "rdp";
+  /** Loopback-only WebSocket URL (`ws://127.0.0.1:<port>?token=...`) managed by Electron main. */
+  wsUrl: string;
+  /** Short-lived random proxy auth token validated by the loopback bridge (never persisted). */
+  proxyToken: string;
+  /** Ephemeral one-time VNC password for managed Xvfb+x11vnc sessions (never persisted). */
+  vncPassword?: string;
+  /** Target destination string passed to IronRDP (`127.0.0.1:<port>`). */
+  rdpDestination?: string;
+  /** Non-secret default Windows username discovered during probe. */
+  rdpDefaultUsername?: string | null;
+  /** Remote X11 DISPLAY (e.g. `:99`) when running an on-demand Xvfb virtual desktop. */
+  remoteDisplay?: string | null;
+  remotePort: number;
+  width: number;
+  height: number;
+}
+
+export type PccRemoteDesktopStartErrorCode =
+  | "profile_unavailable"
+  | "ssh_failed"
+  | "unsupported_os"
+  | "vnc_dependencies_missing"
+  | "rdp_disabled"
+  | "tunnel_failed"
+  | "timeout";
+
+export type PccRemoteDesktopStartResult =
+  | { ok: true; session: PccRemoteDesktopSession }
+  | {
+      ok: false;
+      error: PccRemoteDesktopStartErrorCode;
+      message?: string;
+      missingPackages?: string[];
+    };
+
+export interface PccRemoteDesktopProvisionRequest {
+  runId: string;
+  profileId: string;
+}
+
+export type PccRemoteDesktopProvisionStep = "detect" | "install" | "verify";
+
+export interface PccRemoteDesktopProvisionProgressEvent {
+  runId: string;
+  step: PccRemoteDesktopProvisionStep;
+  status: "running" | "done" | "error";
+  message?: string;
+  chunk?: string;
+}
+
+export type PccRemoteDesktopProvisionErrorCode =
+  | "profile_unavailable"
+  | "ssh_failed"
+  | "unsupported_os"
+  | "no_package_manager"
+  | "sudo_required"
+  | "install_failed"
+  | "timeout";
+
+export interface PccRemoteDesktopProvisionResult {
+  ok: boolean;
+  output: string;
+  manualCommand?: string;
+  errorCode?: PccRemoteDesktopProvisionErrorCode;
+}
+
+export interface PccRemoteDesktopStatusEvent {
+  sessionId: string;
+  profileId: string;
+  state: "starting" | "ready" | "closed" | "error";
+  message?: string;
+}
+
+export type PccRemoteDesktopAppPreset = "terminal" | "browser" | "custom";
+
+export interface PccRemoteDesktopLaunchAppRequest {
+  sessionId: string;
+  preset: PccRemoteDesktopAppPreset;
+  /** Custom shell command or browser URL depending on preset. */
+  command?: string;
+}
+
+export type PccRemoteDesktopLaunchAppResult =
+  | { ok: true; launched: string }
+  | {
+      ok: false;
+      error: "session_not_found" | "unsupported_mode" | "app_not_found" | "ssh_failed" | "invalid_command";
+      message?: string;
+    };
+
+export interface PccRemoteDesktopOpenNativeRdpRequest {
+  profileId: string;
+  sessionId?: string;
+  username?: string;
+}
+
+export type PccRemoteDesktopOpenNativeRdpResult =
+  | { ok: true; address: string; sessionId: string }
+  | {
+      ok: false;
+      error: "profile_unavailable" | "rdp_disabled" | "tunnel_failed" | "native_client_missing" | "ssh_failed";
+      address?: string;
+      message?: string;
+    };

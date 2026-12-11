@@ -47,6 +47,8 @@ export function manualChunks(id: string): string | undefined {
     return "vendor-markdown";
   }
   if (id.includes("/@xterm/")) return "vendor-xterm";
+  if (id.includes("/@novnc/")) return "vendor-novnc";
+  if (id.includes("/ironrdp-wasm/")) return "vendor-ironrdp";
   return undefined;
 }
 
@@ -64,6 +66,9 @@ export default defineConfig({
     }),
   ],
   base: "./",
+  optimizeDeps: {
+    exclude: ["ironrdp-wasm"],
+  },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

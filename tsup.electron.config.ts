@@ -19,6 +19,7 @@ export default defineConfig({
     "electron-context-menu",
     "@earendil-works/pi-coding-agent",
     "pi-acp",
+    "ws",
   ],
   noExternal: [],
   treeshake: true,

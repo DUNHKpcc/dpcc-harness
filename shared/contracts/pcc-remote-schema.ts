@@ -3,6 +3,10 @@ import {
   PCC_REMOTE_DEFAULT_TIMEOUT_MS,
   PCC_REMOTE_MAX_TIMEOUT_MS,
   PCC_REMOTE_MIN_TIMEOUT_MS,
+  type PccRemoteDesktopLaunchAppRequest,
+  type PccRemoteDesktopOpenNativeRdpRequest,
+  type PccRemoteDesktopProvisionRequest,
+  type PccRemoteDesktopStartRequest,
   type PccRemoteDoctorRequest,
   type PccRemoteProfile,
   type PccRemoteProvisionRequest,
@@ -138,3 +142,47 @@ export const PccRemoteProvisionRequestSchema = z
       }
     }
   }) satisfies z.ZodType<PccRemoteProvisionRequest>;
+
+const DESKTOP_SESSION_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
+
+export const PccRemoteDesktopSessionIdSchema = z
+  .string()
+  .trim()
+  .regex(DESKTOP_SESSION_ID_RE, "Invalid remote desktop session ID");
+
+export const PccRemoteDesktopStartRequestSchema = z.object({
+  profileId: PccRemoteProfileIdSchema,
+  protocol: z.enum(["auto", "vnc", "rdp"]).optional(),
+  linuxMode: z.enum(["auto", "existing-vnc", "xvfb"]).optional(),
+  vncPort: z.number().int().min(1024).max(65535).optional(),
+  rdpPort: z.number().int().min(1).max(65535).optional(),
+  width: z.number().int().min(640).max(3840).optional(),
+  height: z.number().int().min(480).max(2160).optional(),
+}) satisfies z.ZodType<PccRemoteDesktopStartRequest>;
+
+export const PccRemoteDesktopProvisionRequestSchema = z.object({
+  runId: z.string().trim().regex(PROVISION_RUN_ID_RE, "Invalid provisioning run ID"),
+  profileId: PccRemoteProfileIdSchema,
+}) satisfies z.ZodType<PccRemoteDesktopProvisionRequest>;
+
+export const PccRemoteDesktopLaunchAppRequestSchema = z.object({
+  sessionId: PccRemoteDesktopSessionIdSchema,
+  preset: z.enum(["terminal", "browser", "custom"]),
+  command: z
+    .string()
+    .trim()
+    .max(512, "Command is too long")
+    .refine((value) => !UNSAFE_PATH_RE.test(value), "Command must not contain newlines")
+    .optional(),
+}) satisfies z.ZodType<PccRemoteDesktopLaunchAppRequest>;
+
+export const PccRemoteDesktopOpenNativeRdpRequestSchema = z.object({
+  profileId: PccRemoteProfileIdSchema,
+  sessionId: PccRemoteDesktopSessionIdSchema.optional(),
+  username: z
+    .string()
+    .trim()
+    .max(128, "Username is too long")
+    .refine((value) => !UNSAFE_PATH_RE.test(value), "Username must not contain newlines")
+    .optional(),
+}) satisfies z.ZodType<PccRemoteDesktopOpenNativeRdpRequest>;

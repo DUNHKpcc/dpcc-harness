@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  PccRemoteDesktopProvisionRequestSchema,
+  PccRemoteDesktopSessionIdSchema,
+  PccRemoteDesktopStartRequestSchema,
   PccRemoteDoctorRequestSchema,
   PccRemoteProfileSchema,
   PccRemoteProvisionRequestSchema,
@@ -112,5 +115,34 @@ describe("PCC Remote shared Zod contracts", () => {
         customBaseUrl: "https://gateway.example.com",
       }).success,
     ).toBe(false);
+  });
+
+  it("validates PCC Remote visual desktop start, stop, and provision requests", () => {
+    expect(
+      PccRemoteDesktopStartRequestSchema.safeParse({
+        profileId: "devbox",
+        protocol: "auto",
+        linuxMode: "xvfb",
+        width: 1440,
+        height: 900,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      PccRemoteDesktopStartRequestSchema.safeParse({
+        profileId: "devbox",
+        width: 200,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      PccRemoteDesktopProvisionRequestSchema.safeParse({
+        runId: "rd-abc123",
+        profileId: "devbox",
+      }).success,
+    ).toBe(true);
+
+    expect(PccRemoteDesktopSessionIdSchema.safeParse("abc_12345678").success).toBe(true);
+    expect(PccRemoteDesktopSessionIdSchema.safeParse("../bad").success).toBe(false);
   });
 });

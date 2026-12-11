@@ -14,7 +14,8 @@ import { getStoredProjectGitCwd } from "@/lib/session/space-projects";
 import { PanelDockControls } from "@/components/PanelDockControls";
 import { ToolIslandContent } from "@/components/workspace/ToolIslandContent";
 import { SplitPaneHost } from "@/components/split/SplitPaneHost";
-import type { ToolId } from "@/types/tools";
+import type { PanelToolId } from "@/types/tools";
+import { extractPccRemoteProfileId } from "@shared/types/pcc-remote";
 import type { ChatSession, Project } from "@/types";
 import type { SessionPaneState } from "@/hooks/session/useSessionPane";
 import type { SessionPaneBootstrap } from "@/hooks/session/types";
@@ -135,7 +136,7 @@ function renderIslandContent(
       }}
     >
       <ToolIslandContent
-        toolId={island.toolId as Extract<ToolId, "terminal" | "browser" | "git" | "files" | "project-files" | "mcp">}
+        toolId={island.toolId as PanelToolId}
         persistKey={island.persistKey}
         headerControls={controls}
         projectPath={paneProjectPath}
@@ -143,6 +144,7 @@ function renderIslandContent(
         sessionId={island.sourceSessionId}
         messages={paneState.messages}
         activeEngine={session?.engine}
+        remoteProfileId={extractPccRemoteProfileId(session?.agentId)}
         isActiveSessionPane={isActiveSessionPane}
         hasLiveSession={paneState.isConnected}
         {...toolIslandCtx}

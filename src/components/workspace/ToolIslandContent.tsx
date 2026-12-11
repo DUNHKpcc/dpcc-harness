@@ -15,6 +15,7 @@ import { GitPanel } from "@/components/git/GitPanel";
 import { FilesPanel } from "@/components/FilesPanel";
 import { ProjectFilesPanel } from "@/components/ProjectFilesPanel";
 import { McpPanel } from "@/components/McpPanel";
+import { RemoteDesktopPanel } from "@/components/remote-desktop/RemoteDesktopPanel";
 import type { PanelToolId, EngineId, McpServerConfig, McpServerStatus, UIMessage, GrabbedElement } from "@/types";
 import type { TerminalTab } from "@/lib/terminal-tabs";
 import type { ResolvedTheme } from "@/hooks/useTheme";
@@ -32,6 +33,7 @@ export interface ToolIslandContentProps {
   sessionId: string | null;
   messages: UIMessage[];
   activeEngine: EngineId | undefined;
+  remoteProfileId?: string | null;
   isActiveSessionPane: boolean;
   hasLiveSession: boolean;
 
@@ -67,6 +69,7 @@ export function ToolIslandContent({
   sessionId,
   messages,
   activeEngine,
+  remoteProfileId,
   isActiveSessionPane,
   hasLiveSession,
   spaceId,
@@ -150,6 +153,13 @@ export function ToolIslandContent({
           onRefreshStatus={onRefreshMcpStatus}
           onReconnect={onReconnectMcpServer}
           onRestartWithServers={onRestartWithMcpServers}
+          headerControls={headerControls}
+        />
+      );
+    case "remote-desktop":
+      return (
+        <RemoteDesktopPanel
+          profileId={remoteProfileId ?? null}
           headerControls={headerControls}
         />
       );

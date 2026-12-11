@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
-import { Activity, ChevronDown, Info, Loader2, PanelLeft, X } from "lucide-react";
+import { Activity, ChevronDown, Info, Loader2, Monitor, PanelLeft, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -34,6 +34,8 @@ interface ChatHeaderProps {
   remotePerformanceVisible?: boolean;
   remotePerformanceDisabled?: boolean;
   onToggleRemotePerformance?: () => void;
+  remoteDesktopVisible?: boolean;
+  onToggleRemoteDesktop?: () => void;
   titleGenerating?: boolean;
   planMode?: boolean;
   permissionMode?: string;
@@ -159,6 +161,8 @@ export const ChatHeader = memo(function ChatHeader({
   remotePerformanceVisible,
   remotePerformanceDisabled,
   onToggleRemotePerformance,
+  remoteDesktopVisible,
+  onToggleRemoteDesktop,
   titleGenerating,
   planMode,
   permissionMode,
@@ -278,8 +282,32 @@ export const ChatHeader = memo(function ChatHeader({
       ) : null}
 
       {/* Session info, tool picker, and pane close */}
-      {(showDevSeedButton || hasDetails || onClosePane || onToggleRemotePerformance || (activeTools && onToggleTool)) && (
+      {(showDevSeedButton || hasDetails || onClosePane || onToggleRemotePerformance || onToggleRemoteDesktop || (activeTools && onToggleTool)) && (
         <div className="ms-auto flex items-center gap-1.5">
+          {onToggleRemoteDesktop && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant={remoteDesktopVisible ? "secondary" : "ghost"}
+                  size="icon"
+                  className={`no-drag h-6 w-6 ${
+                    remoteDesktopVisible
+                      ? "text-foreground"
+                      : "text-muted-foreground/60 hover:text-foreground"
+                  }`}
+                  aria-label={t("picker.remoteDesktop", { ns: "tools" })}
+                  aria-pressed={!!remoteDesktopVisible}
+                  onClick={onToggleRemoteDesktop}
+                >
+                  <Monitor className="h-3.5 w-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" className="text-xs">
+                {t("picker.remoteDesktop", { ns: "tools" })}
+              </TooltipContent>
+            </Tooltip>
+          )}
           {activeTools && onToggleTool && toolOrder && (
             <ToolPickerMenu
               activeTools={activeTools}
@@ -290,6 +318,8 @@ export const ChatHeader = memo(function ChatHeader({
               onToggleRemotePerformance={onToggleRemotePerformance}
               remotePerformanceVisible={remotePerformanceVisible}
               remotePerformanceDisabled={remotePerformanceDisabled}
+              onToggleRemoteDesktop={onToggleRemoteDesktop}
+              remoteDesktopVisible={remoteDesktopVisible}
             />
           )}
           {onToggleRemotePerformance && !(activeTools && onToggleTool && toolOrder) && (
@@ -444,6 +474,8 @@ export const ChatHeader = memo(function ChatHeader({
   if (prev.remotePerformanceVisible !== next.remotePerformanceVisible) return false;
   if (prev.remotePerformanceDisabled !== next.remotePerformanceDisabled) return false;
   if (prev.onToggleRemotePerformance !== next.onToggleRemotePerformance) return false;
+  if (prev.remoteDesktopVisible !== next.remoteDesktopVisible) return false;
+  if (prev.onToggleRemoteDesktop !== next.onToggleRemoteDesktop) return false;
   if (prev.titleGenerating !== next.titleGenerating) return false;
   if (prev.planMode !== next.planMode) return false;
   if (prev.permissionMode !== next.permissionMode) return false;

@@ -1,6 +1,6 @@
 import { memo, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Activity, Check, ListTodo, Bot, PanelRight, SquareArrowOutUpRight } from "lucide-react";
+import { Activity, Check, ListTodo, Bot, Monitor, PanelRight, SquareArrowOutUpRight } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,6 +27,7 @@ const TOOL_LABEL_KEYS: Record<string, string> = {
   files: "picker.files",
   "project-files": "picker.projectFiles",
   mcp: "picker.mcp",
+  "remote-desktop": "picker.remoteDesktop",
   tasks: "picker.tasks",
   agents: "picker.agents",
 };
@@ -40,6 +41,8 @@ interface ToolPickerMenuProps {
   onToggleRemotePerformance?: () => void;
   remotePerformanceVisible?: boolean;
   remotePerformanceDisabled?: boolean;
+  onToggleRemoteDesktop?: () => void;
+  remoteDesktopVisible?: boolean;
 }
 
 export const ToolPickerMenu = memo(function ToolPickerMenu({
@@ -51,6 +54,8 @@ export const ToolPickerMenu = memo(function ToolPickerMenu({
   onToggleRemotePerformance,
   remotePerformanceVisible,
   remotePerformanceDisabled,
+  onToggleRemoteDesktop,
+  remoteDesktopVisible,
 }: ToolPickerMenuProps) {
   const { t } = useTranslation("tools");
 
@@ -139,6 +144,13 @@ export const ToolPickerMenu = memo(function ToolPickerMenu({
             </DropdownMenuItem>
           );
         })}
+        {onToggleRemoteDesktop && (
+          <DropdownMenuItem onSelect={onToggleRemoteDesktop} className="gap-2.5">
+            <Monitor className="h-4 w-4 shrink-0 text-muted-foreground" />
+            <span className="flex-1">{t("picker.remoteDesktop")}</span>
+            {remoteDesktopVisible && <Check className="h-3.5 w-3.5 text-foreground/60" />}
+          </DropdownMenuItem>
+        )}
         {onToggleRemotePerformance && (
           <DropdownMenuItem onSelect={onToggleRemotePerformance} disabled={remotePerformanceDisabled} className="gap-2.5">
             <Activity className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -163,6 +175,8 @@ export const ToolPickerMenu = memo(function ToolPickerMenu({
   if (prev.onToggleRemotePerformance !== next.onToggleRemotePerformance) return false;
   if (prev.remotePerformanceVisible !== next.remotePerformanceVisible) return false;
   if (prev.remotePerformanceDisabled !== next.remotePerformanceDisabled) return false;
+  if (prev.onToggleRemoteDesktop !== next.onToggleRemoteDesktop) return false;
+  if (prev.remoteDesktopVisible !== next.remoteDesktopVisible) return false;
   if (prev.projectPath !== next.projectPath) return false;
   if (prev.toolOrder !== next.toolOrder) return false;
   if (prev.activeTools !== next.activeTools) {

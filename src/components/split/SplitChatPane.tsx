@@ -237,9 +237,15 @@ function SplitChatPaneInner({
 
   const openPanelTools = useMemo(() => {
     return new Set<ToolId>((
-      ["terminal", "browser", "git", "files", "project-files", "mcp"] as const
+      ["terminal", "browser", "git", "files", "project-files", "mcp", "remote-desktop"] as const
     ).filter((toolId) => !!splitView.getToolIslandForPane(sessionId, toolId)));
   }, [sessionId, splitView]);
+  const toggleRemoteDesktop = useCallback(() => {
+    if (!remoteProfileId) return;
+    const existing = splitView.getToolIslandForPane(sessionId, "remote-desktop");
+    if (existing) splitView.closeToolIsland(existing.id);
+    else splitView.openToolIsland(sessionId, "remote-desktop", "top");
+  }, [remoteProfileId, sessionId, splitView]);
 
   return (
     <motion.div
@@ -290,6 +296,8 @@ function SplitChatPaneInner({
               remotePerformanceVisible={remotePerformanceVisible}
               remotePerformanceDisabled={!hasRemotePerformanceSpace}
               onToggleRemotePerformance={remoteProfileId ? toggleRemotePerformance : undefined}
+              remoteDesktopVisible={openPanelTools.has("remote-desktop")}
+              onToggleRemoteDesktop={remoteProfileId ? toggleRemoteDesktop : undefined}
               titleGenerating={session?.titleGenerating}
               planMode={paneController.panePlanMode}
               permissionMode={paneController.panePermissionMode}

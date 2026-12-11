@@ -77,6 +77,28 @@ describe("ChatHeader", () => {
     expect(UPSTREAM_REQUEST_SCROLL_AREA_CLASS).toContain("h-[9.5rem]");
     expect(UPSTREAM_REQUEST_SCROLL_AREA_CLASS).not.toContain("max-h-72");
   });
+
+  it("shows the remote desktop toolbar button only when PCC Remote provides onToggleRemoteDesktop", () => {
+    const withoutDesktop = renderToStaticMarkup(
+      <TooltipProvider>
+        <ChatHeader {...createProps()} />
+      </TooltipProvider>,
+    );
+    expect(withoutDesktop).not.toContain("lucide-monitor");
+
+    const withDesktop = renderToStaticMarkup(
+      <TooltipProvider>
+        <ChatHeader
+          {...createProps({
+            remoteDesktopVisible: true,
+            onToggleRemoteDesktop: vi.fn(),
+          })}
+        />
+      </TooltipProvider>,
+    );
+    expect(withDesktop).toContain("lucide-monitor");
+    expect(withDesktop).toContain('aria-pressed="true"');
+  });
 });
 
 describe("ModelLabel", () => {

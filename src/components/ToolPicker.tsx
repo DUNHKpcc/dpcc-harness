@@ -1,7 +1,7 @@
 import { memo, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { Terminal, Globe, GitBranch, FileText, FolderTree, ListTodo, Bot, Plug, SquareArrowOutUpRight, ArrowDown, ArrowRight } from "lucide-react";
+import { Terminal, Globe, GitBranch, FileText, FolderTree, ListTodo, Bot, Plug, Monitor, SquareArrowOutUpRight, ArrowDown, ArrowRight } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   DropdownMenu,
@@ -65,6 +65,7 @@ export const PANEL_TOOLS_MAP: Record<string, ToolDef> = {
   files: { id: "files", label: "Open Files", icon: FileText },
   "project-files": { id: "project-files", label: "Project Files", icon: FolderTree },
   mcp: { id: "mcp", label: "MCP Servers", icon: Plug },
+  "remote-desktop": { id: "remote-desktop", label: "Remote Desktop", icon: Monitor },
 };
 
 const CONTEXTUAL_TOOLS: ToolDef[] = [
@@ -80,6 +81,7 @@ const TOOL_LABEL_KEYS: Record<string, string> = {
   files: "picker.files",
   "project-files": "picker.projectFiles",
   mcp: "picker.mcp",
+  "remote-desktop": "picker.remoteDesktop",
   tasks: "picker.tasks",
   agents: "picker.agents",
 };

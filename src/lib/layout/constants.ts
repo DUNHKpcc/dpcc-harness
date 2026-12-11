@@ -33,6 +33,7 @@ export const FILE_BROWSER_PANEL_MIN_WIDTH =
 const TOOL_MINIMUM_WIDTHS: Record<string, number> = {
   files: FILE_BROWSER_PANEL_MIN_WIDTH,
   "project-files": FILE_BROWSER_PANEL_MIN_WIDTH,
+  "remote-desktop": 440,
 };
 
 export function getToolMinimumWidth(toolId: string): number {
@@ -63,6 +64,7 @@ export const TOOL_PREFERRED_WIDTHS: Record<string, number> = {
   files: 560,
   "project-files": 560,
   mcp: 380,
+  "remote-desktop": 720,
 };
 
 /** Fallback preferred width for tools not in the map. */

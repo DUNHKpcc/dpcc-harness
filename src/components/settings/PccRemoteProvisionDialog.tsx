@@ -1,8 +1,10 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  Check,
   CheckCircle2,
   Circle,
+  Copy,
   KeyRound,
   Loader2,
   Rocket,
@@ -99,6 +101,7 @@ export const PccRemoteProvisionDialog = memo(function PccRemoteProvisionDialog({
   const [steps, setSteps] = useState<Record<PccRemoteProvisionStep, StepRowState>>(initialStepMap);
   const [logs, setLogs] = useState("");
   const [result, setResult] = useState<PccRemoteProvisionResult | null>(null);
+  const [copiedWslCmd, setCopiedWslCmd] = useState(false);
 
   const activeRunIdRef = useRef<string | null>(null);
   const logBoxRef = useRef<HTMLPreElement | null>(null);
@@ -541,6 +544,45 @@ export const PccRemoteProvisionDialog = memo(function PccRemoteProvisionDialog({
                         version: result.remoteClaudeVersion ?? "ok",
                       })
                     : t(`pccRemote.provision.errors.${result.errorCode ?? "unknown"}`)}
+                </div>
+              )}
+
+              {result && !result.ok && result.wslSetupCommand && (
+                <div className="space-y-2 rounded-md border border-foreground/[0.08] bg-background/70 p-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-foreground/85">
+                      {t("pccRemote.provision.wslSetupTitle")}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-6 gap-1 px-2 text-[11px]"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(result.wslSetupCommand ?? "").then(() => {
+                          setCopiedWslCmd(true);
+                          setTimeout(() => setCopiedWslCmd(false), 1800);
+                        }).catch(() => {
+                          // Clipboard write may fail when unfocused.
+                        });
+                      }}
+                    >
+                      {copiedWslCmd ? (
+                        <Check className="h-3 w-3 text-emerald-500" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                      {copiedWslCmd
+                        ? t("pccRemote.provision.copiedCommand")
+                        : t("pccRemote.provision.copyCommand")}
+                    </Button>
+                  </div>
+                  <pre className="overflow-x-auto whitespace-pre-wrap rounded bg-muted/50 p-2 font-mono text-[10.5px] text-foreground/90">
+                    {result.wslSetupCommand}
+                  </pre>
+                  <p className="text-[11px] text-muted-foreground">
+                    {t("pccRemote.provision.wslSetupHint")}
+                  </p>
                 </div>
               )}
             </div>

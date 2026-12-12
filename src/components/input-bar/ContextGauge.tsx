@@ -7,15 +7,8 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import type { ContextUsage } from "@/types";
+import { contextDescription, formatTokenCount, getContextTotals, type ContextSource } from "./context-usage";
 import type { PiContextSnapshot } from "@/types/pi-context";
-
-// ── Token formatting helpers ──
-
-export function formatTokenCount(count: number): string {
-  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
-  if (count >= 1_000) return `${(count / 1_000).toFixed(1)}k`;
-  return String(count);
-}
 
 function formatPercent(percent: number): string {
   return `${percent.toFixed(1)}%`;
@@ -46,35 +39,30 @@ export interface ContextGaugeProps {
   contextUsage?: ContextUsage | null;
   contextSnapshot?: PiContextSnapshot | null;
   isCompacting: boolean;
-  isProcessing: boolean;
-  onCompact?: () => void;
-  onOpenInspector?: () => void;
-  /** Keep a discoverable inspector entry before Pi emits its first snapshot. */
-  showWhenEmpty?: boolean;
+  contextSource: ContextSource;
+  onOpenInspector: () => void;
   className?: string;
 }
 
 /** SVG ring gauge showing context window usage with a tooltip breakdown. */
 export const ContextGauge = memo(function ContextGauge({
   contextUsage,
-  contextSnapshot,
+  contextSnapshot: piSnapshot,
   isCompacting,
-  isProcessing,
-  onCompact,
+  contextSource,
   onOpenInspector,
-  showWhenEmpty = false,
   className,
 }: ContextGaugeProps) {
   const { t } = useTranslation("input");
-  const contextWindow = contextSnapshot?.contextWindow ?? contextUsage?.contextWindow ?? 0;
+  const isPi = contextSource === "pi";
+  const contextSnapshot = isPi ? piSnapshot : null;
+  const usage = getContextTotals(contextSource, contextUsage);
+  const contextWindow = contextSnapshot?.contextWindow ?? usage?.contextWindow ?? 0;
   const hasUsage = contextWindow > 0;
-  if (!hasUsage && !showWhenEmpty) return null;
+  if (!hasUsage && contextSource === "acp") return null;
 
-  const totalInput = contextSnapshot?.usedTokens ?? (contextUsage
-    ? contextUsage.inputTokens + contextUsage.cacheReadTokens + contextUsage.cacheCreationTokens
-    : 0);
+  const totalInput = contextSnapshot?.usedTokens ?? usage?.usedTokens ?? 0;
   const isUsageUnknown = !hasUsage || contextSnapshot?.usedTokens === null;
-  const cacheHitRate = contextUsage ? calculateCacheHitRate(contextUsage) : 0;
   const percent = isUsageUnknown
     ? 0
     : contextSnapshot?.percent ?? Math.min(100, (totalInput / contextWindow) * 100);
@@ -82,25 +70,15 @@ export const ContextGauge = memo(function ContextGauge({
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference - (percent / 100) * circumference;
 
-  const opensInspector = !!onOpenInspector;
-  const disabled = !opensInspector && (isProcessing || !onCompact);
-
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <button
           type="button"
-          onClick={() => {
-            if (onOpenInspector) {
-              onOpenInspector();
-            } else if (!isProcessing) {
-              onCompact?.();
-            }
-          }}
-          data-context-gauge
-          aria-label={opensInspector ? t("context.openInspector") : t("context.clickToCompact")}
-          disabled={disabled}
-          className={`relative inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full hover:opacity-80 ${disabled ? "opacity-40 cursor-default" : "cursor-pointer"} ${getContextColor(percent)} ${className ?? ""}`}
+          onClick={onOpenInspector}
+          data-context-gauge={contextSource}
+          aria-label={t("context.openInspector")}
+          className={`relative inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full hover:opacity-80 ${getContextColor(percent)} ${className ?? ""}`}
         >
           {hasUsage ? (
             <>
@@ -145,11 +123,12 @@ export const ContextGauge = memo(function ContextGauge({
       </TooltipTrigger>
       <TooltipContent side="top" className="max-w-64">
         <div className="space-y-1.5 text-xs">
+          {!isPi && <div>{t(contextDescription[contextSource])}</div>}
           <div className="font-medium">
             {isCompacting
               ? t("context.compacting")
               : isUsageUnknown
-                ? t("context.noSnapshots")
+                ? t(isPi ? "context.noSnapshots" : "context.noUsage")
                 : t("context.percent", { percent: percent.toFixed(1) })}
           </div>
           {hasUsage && contextSnapshot ? (
@@ -158,12 +137,12 @@ export const ContextGauge = memo(function ContextGauge({
               <div className="flex justify-between gap-4"><span>{t("context.tools")}</span><span className="font-mono">{formatTokenCount(contextSnapshot.breakdown.toolTokens)}</span></div>
               <div className="flex justify-between gap-4"><span>{t("context.conversation")}</span><span className="font-mono">{formatTokenCount(contextSnapshot.breakdown.conversationTokens)}</span></div>
             </div>
-          ) : hasUsage && contextUsage ? (
+          ) : isPi && hasUsage && contextUsage ? (
             <div className="space-y-0.5 opacity-70">
               <div className="flex justify-between gap-4"><span>{t("context.inputTokens")}</span><span className="font-mono">{formatTokenCount(contextUsage.inputTokens)}</span></div>
               <div className="flex justify-between gap-4"><span>{t("context.cacheRead")}</span><span className="font-mono">{formatTokenCount(contextUsage.cacheReadTokens)}</span></div>
               <div className="flex justify-between gap-4"><span>{t("context.cacheCreation")}</span><span className="font-mono">{formatTokenCount(contextUsage.cacheCreationTokens)}</span></div>
-              <div className="flex justify-between gap-4"><span>{t("context.cacheHitRate")}</span><span className="font-mono">{formatPercent(cacheHitRate)}</span></div>
+              <div className="flex justify-between gap-4"><span>{t("context.cacheHitRate")}</span><span className="font-mono">{formatPercent(calculateCacheHitRate(contextUsage))}</span></div>
               <div className="flex justify-between gap-4"><span>{t("context.outputTokens")}</span><span className="font-mono">{formatTokenCount(contextUsage.outputTokens)}</span></div>
             </div>
           ) : null}
@@ -175,13 +154,13 @@ export const ContextGauge = memo(function ContextGauge({
                 {formatTokenCount(contextWindow)}
               </span>
             </div>
-          ) : (
+          ) : isPi ? (
             <div className="border-t border-background/20 pt-1 text-muted-foreground/70">
               {t("context.noSnapshotsDescription")}
             </div>
-          )}
+          ) : null}
           <div className="border-t border-background/20 pt-1.5 opacity-50">
-            {opensInspector ? t("context.clickToInspect") : t("context.clickToCompact")}
+            {t("context.clickToInspect")}
           </div>
         </div>
       </TooltipContent>

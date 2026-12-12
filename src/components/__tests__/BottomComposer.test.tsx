@@ -21,6 +21,8 @@ function createProps(
   return {
     pendingPermission: null,
     onRespondPermission: vi.fn(),
+    contextSource: "acp",
+    onOpenContextInspector: vi.fn(),
     onSend: vi.fn(),
     onStop: vi.fn(),
     isProcessing: false,

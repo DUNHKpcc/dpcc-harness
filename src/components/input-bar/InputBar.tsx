@@ -72,7 +72,7 @@ import { MentionPicker } from "./MentionPicker";
 import { useMentionAutocomplete } from "./useMentionAutocomplete";
 import { CommandPicker } from "./CommandPicker";
 import { useCommandAutocomplete } from "./CommandPicker";
-import { createLegacyPiContextSnapshot } from "@/lib/pi-context-bridge";
+import type { ContextSource } from "./context-usage";
 import { usePiContextSnapshots } from "@/lib/pi-context-store";
 
 export interface InputBarProps {
@@ -85,11 +85,9 @@ export interface InputBarProps {
   contextSessionId?: string | null;
   contextUsage?: ContextUsage | null;
   isCompacting?: boolean;
-  /** The current session uses the protected built-in Pi context bridge. */
-  hasPiContextInspector?: boolean;
-  onCompact?: () => void;
+  contextSource: ContextSource;
   /** Replaces the current chat content with the session's context inspector. */
-  onOpenContextInspector?: () => void;
+  onOpenContextInspector: () => void;
   agents?: InstalledAgent[];
   selectedAgent?: InstalledAgent | null;
   onAgentChange?: (agent: InstalledAgent | null) => void;
@@ -126,8 +124,7 @@ export const InputBar = memo(function InputBar({
   contextSessionId,
   contextUsage,
   isCompacting,
-  hasPiContextInspector = false,
-  onCompact,
+  contextSource,
   onOpenContextInspector,
   agents,
   selectedAgent,
@@ -157,17 +154,7 @@ export const InputBar = memo(function InputBar({
   const [editingAttachment, setEditingAttachment] = useState<ImageAttachment | null>(null);
   const [nativeCommandMenu, setNativeCommandMenu] = useState<"model" | null>(null);
 
-  const piContextSnapshots = usePiContextSnapshots(contextSessionId);
-  const legacyContextSnapshot = useMemo(
-    () => contextUsage ? createLegacyPiContextSnapshot(contextUsage) : null,
-    [contextUsage],
-  );
-  const contextInspectorSnapshots = useMemo(
-    () => piContextSnapshots.length > 0
-      ? piContextSnapshots
-      : legacyContextSnapshot ? [legacyContextSnapshot] : [],
-    [legacyContextSnapshot, piContextSnapshots],
-  );
+  const piContextSnapshots = usePiContextSnapshots(contextSource === "pi" ? contextSessionId : null);
   const latestPiContextSnapshot = piContextSnapshots[piContextSnapshots.length - 1] ?? null;
 
   // Deep folder confirmation
@@ -1077,20 +1064,14 @@ export const InputBar = memo(function InputBar({
             />
           )
         ) : null}
-        {(hasPiContextInspector || latestPiContextSnapshot || (contextUsage && contextUsage.contextWindow > 0)) && (
-          <ContextGauge
-            contextUsage={contextUsage}
-            contextSnapshot={latestPiContextSnapshot}
-            isCompacting={isCompacting ?? false}
-            isProcessing={isProcessing}
-            onCompact={onCompact}
-            showWhenEmpty={hasPiContextInspector}
-            onOpenInspector={hasPiContextInspector || contextInspectorSnapshots.length > 0
-              ? onOpenContextInspector
-              : undefined}
-            className="ms-auto"
-          />
-        )}
+        <ContextGauge
+          contextSource={contextSource}
+          contextUsage={contextUsage}
+          contextSnapshot={latestPiContextSnapshot}
+          isCompacting={contextSource === "pi" && !!isCompacting}
+          onOpenInspector={onOpenContextInspector}
+          className="ms-auto"
+        />
       </div>
 
       {/* Deep folder confirmation dialog */}

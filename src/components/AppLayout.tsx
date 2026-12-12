@@ -31,6 +31,7 @@ import { WindowPinButton } from "./WindowPinButton";
 import { ChatSearchBar } from "./ChatSearchBar";
 import { ChatView } from "./ChatView";
 import { BottomComposer } from "./BottomComposer";
+import { resolveContextSource } from "@/components/input-bar/context-usage";
 import { ContextInspector } from "./input-bar/ContextInspector";
 import { PANEL_TOOLS_MAP } from "./ToolPicker";
 import type { ToolId } from "@/types/tools";
@@ -1035,11 +1036,13 @@ export function AppLayout() {
   );
   // Only expose the controller when there's an active session
   const activePaneCtrl = manager.activeSessionId ? activePaneController : null;
+  const contextAgentId = manager.isDraft
+    ? (activePaneCtrl?.selectedPaneAgent ?? selectedAgent)?.id
+    : manager.activeSession?.agentId;
+  const contextSource = resolveContextSource(manager.hasPiContextInspector, contextAgentId);
   const remotePerformanceProfileId = manager.activeSessionId && !readOnlyReason
     && !isSplitActive && !showSettings && !sidebarWorkspaceView && !jiraBoardProject
-    ? extractPccRemoteProfileId(manager.isDraft
-        ? (activePaneCtrl?.selectedPaneAgent ?? selectedAgent)?.id
-        : manager.activeSession?.agentId)
+    ? extractPccRemoteProfileId(contextAgentId)
     : null;
   const [hiddenRemoteProfiles, setHiddenRemoteProfiles] = useState<Set<string>>(() => new Set());
   const hasRemotePerformanceSpace = useRemotePerformanceSpace(chatIslandRef, remotePerformanceProfileId, isIsland);
@@ -1784,6 +1787,7 @@ export function AppLayout() {
               )}
               {isContextInspectorOpen ? (
                 <ContextInspector
+                  contextSource={contextSource}
                   sessionId={manager.activeSessionId}
                   contextUsage={manager.contextUsage}
                   isProcessing={manager.isProcessing}
@@ -1832,8 +1836,7 @@ export function AppLayout() {
                       contextSessionId={manager.activeSessionId}
                       contextUsage={manager.contextUsage}
                       isCompacting={manager.isCompacting}
-                      hasPiContextInspector={manager.hasPiContextInspector}
-                      onCompact={manager.compact}
+                      contextSource={contextSource}
                       onOpenContextInspector={handleOpenContextInspector}
                       agents={agents}
                       selectedAgent={activePaneCtrl?.selectedPaneAgent ?? selectedAgent}

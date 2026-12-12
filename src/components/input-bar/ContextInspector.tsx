@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Bot,
@@ -28,6 +28,7 @@ import type {
 } from "@/types/pi-context";
 import type { ContextUsage } from "@/types";
 import { createLegacyPiContextSnapshot } from "@/lib/pi-context-bridge";
+import { contextDescription, formatTokenCount, getContextTotals, type ContextSource } from "./context-usage";
 import { usePiContextSnapshots } from "@/lib/pi-context-store";
 
 type TimelineCategory = "user" | "assistant" | "tool" | "system";
@@ -63,21 +64,16 @@ const TIMELINE_MARKER_CLASSES: Record<TimelineCategory, string> = {
 };
 
 interface ContextInspectorProps {
+  contextSource: ContextSource;
   sessionId: string | null | undefined;
   contextUsage?: ContextUsage | null;
   isProcessing: boolean;
   isCompacting: boolean;
-  /** Snapshots were restored from session storage; no Pi child is running. */
+  /** Showing saved context without a running ACP session. */
   isRuntimeDormant?: boolean;
   onCompact?: () => void;
   onStop?: () => void;
   onClose: () => void;
-}
-
-function formatTokenCount(count: number): string {
-  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`;
-  if (count >= 1_000) return `${(count / 1_000).toFixed(1)}k`;
-  return String(count);
 }
 
 function formatCharacterCount(count: number): string {
@@ -229,7 +225,7 @@ function TimelineCategoryIcon({ category }: { category: TimelineCategory }) {
   }
 }
 
-function ContextCacheStatus({ isRuntimeDormant }: Pick<ContextInspectorProps, "isRuntimeDormant">) {
+function ContextCacheStatus({ isRuntimeDormant, contextSource }: Pick<ContextInspectorProps, "isRuntimeDormant" | "contextSource">) {
   const { t } = useTranslation("input");
   if (!isRuntimeDormant) return null;
   return (
@@ -244,41 +240,99 @@ function ContextCacheStatus({ isRuntimeDormant }: Pick<ContextInspectorProps, "i
           {t("context.cached")}
         </span>
       </TooltipTrigger>
-      <TooltipContent>{t("context.cachedDescription")}</TooltipContent>
+      <TooltipContent>{t(contextSource === "pi" ? "context.cachedDescription" : "context.cachedUsage")}</TooltipContent>
     </Tooltip>
   );
 }
 
-export function ContextInspector({
-  sessionId,
-  contextUsage,
-  isProcessing,
-  isCompacting,
-  isRuntimeDormant = false,
-  onCompact,
-  onStop,
-  onClose,
-}: ContextInspectorProps) {
-  const { t, i18n } = useTranslation("input");
-  const piContextSnapshots = usePiContextSnapshots(sessionId);
-  const legacyContextSnapshot = useMemo(
-    () => contextUsage ? createLegacyPiContextSnapshot(contextUsage) : null,
-    [contextUsage],
-  );
-  const snapshots = useMemo(
-    () => piContextSnapshots.length > 0
-      ? piContextSnapshots
-      : legacyContextSnapshot ? [legacyContextSnapshot] : [],
-    [legacyContextSnapshot, piContextSnapshots],
-  );
-  const [selectedIndex, setSelectedIndex] = useState(() => Math.max(0, snapshots.length - 1));
-  const [selectedTimelineEntryId, setSelectedTimelineEntryId] = useState<string | null>(null);
+function ContextUsageOverview({ usedTokens, contextWindow, caption }: {
+  usedTokens: number | null;
+  contextWindow: number;
+  caption?: ReactNode;
+}) {
+  const { t } = useTranslation("input");
+  const usedLabel = usedTokens === null
+    ? t("context.unknown")
+    : formatTokenCount(usedTokens);
+  const usageTokens = usedTokens ?? 0;
+  const hasKnownUsage = usedTokens !== null && contextWindow > 0;
+  const usedPercent = hasKnownUsage
+    ? Math.min(100, Math.max(0, (usageTokens / contextWindow) * 100))
+    : 0;
+  const remainingTokens = hasKnownUsage
+    ? Math.max(0, contextWindow - usageTokens)
+    : null;
+  const remainingLabel = remainingTokens === null
+    ? t("context.unknown")
+    : formatTokenCount(remainingTokens);
+  return (
+    <>
+      <section className="flex items-end justify-between gap-4">
+        <div>
+          <div className="text-2xl font-semibold tabular-nums">
+            {usedLabel}
+            <span className="ms-1 text-sm font-normal text-muted-foreground">
+              / {formatTokenCount(contextWindow)}
+            </span>
+          </div>
+          {caption && <div className="mt-1 text-xs text-muted-foreground">{caption}</div>}
+        </div>
+        <div className="text-right text-sm font-medium tabular-nums text-muted-foreground">
+          {hasKnownUsage ? `${usedPercent.toFixed(1)}%` : t("context.unknown")}
+        </div>
+      </section>
 
-  useEffect(() => {
-    setSelectedIndex(Math.max(0, snapshots.length - 1));
-    setSelectedTimelineEntryId(null);
-  }, [sessionId, snapshots.length]);
+      <section className="space-y-2.5">
+        <div
+          data-context-usage-bar
+          data-context-usage-unavailable={hasKnownUsage ? undefined : "true"}
+          className="flex h-2 w-full overflow-hidden bg-muted"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={contextWindow}
+          aria-valuenow={hasKnownUsage
+            ? Math.min(usageTokens, contextWindow)
+            : undefined}
+          aria-label={hasKnownUsage
+            ? t("context.usageProgressLabel", { used: usedLabel, remaining: remainingLabel })
+            : t("context.unknown")}
+        >
+          {hasKnownUsage ? (
+            <>
+              <div
+                data-context-usage-used
+                className="h-full bg-primary"
+                style={{ width: `${usedPercent}%` }}
+              />
+              <div
+                data-context-usage-remaining
+                className="h-full bg-foreground/10"
+                style={{ width: `${100 - usedPercent}%` }}
+              />
+            </>
+          ) : (
+            <div className="h-full w-full bg-muted-foreground/10" />
+          )}
+        </div>
+        <div
+          data-context-usage-labels
+          className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs tabular-nums text-muted-foreground"
+        >
+          <span>
+            {t("context.used")} <span className="font-medium text-foreground">{usedLabel}</span>
+          </span>
+          <span>
+            {t("context.remaining")} <span className="font-medium text-foreground">{remainingLabel}</span>
+          </span>
+        </div>
+      </section>
+    </>
+  );
+}
 
+export function ContextInspector(props: ContextInspectorProps) {
+  const { contextSource, isRuntimeDormant, isProcessing, onStop, onClose } = props;
+  const { t } = useTranslation("input");
   const inspectorHeader = (
     <div
       data-context-inspector-header
@@ -287,9 +341,11 @@ export function ContextInspector({
       <div className="min-w-0">
         <div className="flex min-w-0 items-center gap-2">
           <h2 className="text-base font-semibold">{t("context.inspectorTitle")}</h2>
-          <ContextCacheStatus isRuntimeDormant={isRuntimeDormant} />
+          {(contextSource === "pi" || props.contextUsage) && (
+            <ContextCacheStatus isRuntimeDormant={isRuntimeDormant} contextSource={contextSource} />
+          )}
         </div>
-        <p className="mt-1 text-sm text-muted-foreground">{t("context.inspectorDescription")}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{t(contextDescription[contextSource])}</p>
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {isProcessing && onStop ? (
@@ -327,6 +383,52 @@ export function ContextInspector({
       </div>
     </div>
   );
+
+  if (contextSource === "pi") {
+    return <PiContextInspector {...props} inspectorHeader={inspectorHeader} />;
+  }
+
+  const usage = getContextTotals(contextSource, props.contextUsage);
+  return (
+    <section data-context-inspector className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background pt-14">
+      {inspectorHeader}
+      <div className="space-y-5 overflow-y-auto px-5 py-4">
+        {usage ? <ContextUsageOverview {...usage} /> : (
+          <p data-context-inspector-empty className="text-sm text-muted-foreground">{t("context.noUsage")}</p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function PiContextInspector({
+  sessionId,
+  contextUsage,
+  isProcessing,
+  isCompacting,
+  isRuntimeDormant,
+  onCompact,
+  inspectorHeader,
+}: ContextInspectorProps & { inspectorHeader: ReactNode }) {
+  const { t, i18n } = useTranslation("input");
+  const piContextSnapshots = usePiContextSnapshots(sessionId);
+  const legacyContextSnapshot = useMemo(
+    () => contextUsage ? createLegacyPiContextSnapshot(contextUsage) : null,
+    [contextUsage],
+  );
+  const snapshots = useMemo(
+    () => piContextSnapshots.length > 0
+      ? piContextSnapshots
+      : legacyContextSnapshot ? [legacyContextSnapshot] : [],
+    [legacyContextSnapshot, piContextSnapshots],
+  );
+  const [selectedIndex, setSelectedIndex] = useState(() => Math.max(0, snapshots.length - 1));
+  const [selectedTimelineEntryId, setSelectedTimelineEntryId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelectedIndex(Math.max(0, snapshots.length - 1));
+    setSelectedTimelineEntryId(null);
+  }, [sessionId, snapshots.length]);
 
   const snapshot = snapshots[Math.min(selectedIndex, Math.max(0, snapshots.length - 1))] ?? null;
   const snapshotTime = useMemo(
@@ -366,20 +468,6 @@ export function ContextInspector({
     );
   }
 
-  const usedLabel = snapshot.usedTokens === null
-    ? t("context.unknown")
-    : formatTokenCount(snapshot.usedTokens);
-  const usageTokens = snapshot.usedTokens ?? 0;
-  const hasKnownUsage = snapshot.usedTokens !== null && snapshot.contextWindow > 0;
-  const usedPercent = hasKnownUsage
-    ? Math.min(100, Math.max(0, (usageTokens / snapshot.contextWindow) * 100))
-    : 0;
-  const remainingTokens = hasKnownUsage
-    ? Math.max(0, snapshot.contextWindow - usageTokens)
-    : null;
-  const remainingLabel = remainingTokens === null
-    ? t("context.unknown")
-    : formatTokenCount(remainingTokens);
   const canCompact = snapshot.source === "pi-extension" && !!onCompact;
   const phaseKey = `context.phase.${snapshot.phase}`;
   const compaction = snapshot.compaction;
@@ -470,68 +558,16 @@ export function ContextInspector({
 
             <TabsContent value="overview" className="mt-0">
               <div className="space-y-5 px-5 py-4">
-                <section className="flex items-end justify-between gap-4">
-                  <div>
-                    <div className="text-2xl font-semibold tabular-nums">
-                      {usedLabel}
-                      <span className="ms-1 text-sm font-normal text-muted-foreground">
-                        / {formatTokenCount(snapshot.contextWindow)}
-                      </span>
-                    </div>
-                    <div className="mt-1 text-xs text-muted-foreground">
+                <ContextUsageOverview
+                  usedTokens={snapshot.usedTokens}
+                  contextWindow={snapshot.contextWindow}
+                  caption={(
+                    <>
                       {isCompacting ? t("context.compacting") : t(phaseKey)}
                       {snapshot.model ? <span className="ms-2">{snapshot.model}</span> : null}
-                    </div>
-                  </div>
-                  <div className="text-right text-sm font-medium tabular-nums text-muted-foreground">
-                    {hasKnownUsage ? `${usedPercent.toFixed(1)}%` : t("context.unknown")}
-                  </div>
-                </section>
-
-                <section className="space-y-2.5">
-                  <div
-                    data-context-usage-bar
-                    data-context-usage-unavailable={hasKnownUsage ? undefined : "true"}
-                    className="flex h-2 w-full overflow-hidden bg-muted"
-                    role="progressbar"
-                    aria-valuemin={0}
-                    aria-valuemax={snapshot.contextWindow}
-                    aria-valuenow={hasKnownUsage
-                      ? Math.min(usageTokens, snapshot.contextWindow)
-                      : undefined}
-                    aria-label={hasKnownUsage
-                      ? t("context.usageProgressLabel", { used: usedLabel, remaining: remainingLabel })
-                      : t("context.unknown")}
-                  >
-                    {hasKnownUsage ? (
-                      <>
-                        <div
-                          data-context-usage-used
-                          className="h-full bg-primary"
-                          style={{ width: `${usedPercent}%` }}
-                        />
-                        <div
-                          data-context-usage-remaining
-                          className="h-full bg-foreground/10"
-                          style={{ width: `${100 - usedPercent}%` }}
-                        />
-                      </>
-                    ) : (
-                      <div className="h-full w-full bg-muted-foreground/10" />
-                    )}
-                  </div>
-                  <div
-                    data-context-usage-labels
-                    className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs tabular-nums text-muted-foreground"
-                  >
-                    <span>
-                      {t("context.used")} <span className="font-medium text-foreground">{usedLabel}</span>
-                    </span>
-                    <span>
-                      {t("context.remaining")} <span className="font-medium text-foreground">{remainingLabel}</span>
-                    </span>
-                  </div>
-                </section>
+                    </>
+                  )}
+                />
 
                 <section className="border-y py-3">
                   <p className="mb-3 text-xs text-muted-foreground">

@@ -28,6 +28,7 @@ import { ChatHeader } from "@/components/ChatHeader";
 import { PccRemotePerformancePanel } from "@/components/PccRemotePerformancePanel";
 import { ChatView } from "@/components/ChatView";
 import { BottomComposer } from "@/components/BottomComposer";
+import { resolveContextSource } from "@/components/input-bar/context-usage";
 import { ContextInspector } from "@/components/input-bar/ContextInspector";
 import { TodoPanel } from "@/components/TodoPanel";
 import { BackgroundAgentsPanel } from "@/components/BackgroundAgentsPanel";
@@ -202,9 +203,9 @@ function SplitChatPaneInner({
   );
   const chatAreaRef = useRef<HTMLDivElement>(null);
   const { hiddenProfiles, toggleProfile } = remotePerformancePreferences;
-  const remoteProfileId = readOnlyReason ? null : extractPccRemoteProfileId(
-    lockedAgentId ?? (session ? session.agentId : paneController.selectedPaneAgent?.id),
-  );
+  const contextAgentId = lockedAgentId ?? (session ? session.agentId : paneController.selectedPaneAgent?.id);
+  const contextSource = resolveContextSource(paneState.hasPiContextInspector, contextAgentId);
+  const remoteProfileId = readOnlyReason ? null : extractPccRemoteProfileId(contextAgentId);
   const hasRemotePerformanceSpace = useRemotePerformanceSpace(chatAreaRef, remoteProfileId, isIsland);
   const remotePerformanceVisible = !!remoteProfileId
     && hasRemotePerformanceSpace && !hiddenProfiles.has(remoteProfileId);
@@ -327,6 +328,7 @@ function SplitChatPaneInner({
           >
           {isContextInspectorOpen ? (
             <ContextInspector
+              contextSource={contextSource}
               sessionId={sessionId}
               contextUsage={paneState.contextUsage}
               isProcessing={paneState.isProcessing}
@@ -368,8 +370,7 @@ function SplitChatPaneInner({
                   contextSessionId={sessionId}
                   contextUsage={paneState.contextUsage}
                   isCompacting={paneState.isCompacting}
-                  hasPiContextInspector={paneState.hasPiContextInspector}
-                  onCompact={paneState.engine.compact}
+                  contextSource={contextSource}
                   onOpenContextInspector={() => setContextInspectorSessionId(sessionId)}
                   agents={agents}
                   selectedAgent={paneController.selectedPaneAgent}

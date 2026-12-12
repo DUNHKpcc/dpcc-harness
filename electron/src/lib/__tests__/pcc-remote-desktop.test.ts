@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import {
+  LINUX_DESKTOP_PROBE_SCRIPT,
   buildLinuxDesktopInstallCommand,
   buildLinuxStartXvfbScript,
   buildRdpConnectionFileContent,
@@ -118,6 +119,8 @@ describe("PCC Remote Visual Desktop probe & Xvfb parsers", () => {
       wslHostIp: null,
       linux: {
         hasXvfb: true,
+        hasXauth: false,
+        vncDisplays: {},
         hasX11vnc: true,
         hasTigerVnc: false,
         existingVncPorts: [5900, 5901],
@@ -132,6 +135,14 @@ describe("PCC Remote Visual Desktop probe & Xvfb parsers", () => {
     const parsedWsl = parseLinuxDesktopProbe(wslRaw);
     expect(parsedWsl?.isWsl).toBe(true);
     expect(parsedWsl?.wslHostIp).toBe("172.24.160.1");
+  });
+
+  it("only accepts unambiguous mappings to discovered VNC ports and X11 sockets", () => {
+    execFileSync("sh", ["-n"], { input: LINUX_DESKTOP_PROBE_SCRIPT });
+    const raw = "PCC_DESKTOP_LINUX_V1\tbox\t1\t1\t0\t5902,5903,5904\t:0,:2\t\t1\tapt\t0\t\t1\t5902=:2,5903=:0,5903=:2,5904=:7,5905=:0";
+    const probe = parseLinuxDesktopProbe(raw);
+    expect(probe?.linux.hasXauth).toBe(true);
+    expect(probe?.linux.vncDisplays).toEqual({ 5902: ":2" });
   });
 
   it("parses Windows RDP probe output with custom port and NLA status", () => {
@@ -188,8 +199,61 @@ describe("PCC Remote Visual Desktop probe & Xvfb parsers", () => {
     expect(script).not.toContain("IFS= read -r VNC_PASS");
     expect(script).toContain("chmod 600 \"$PASS_FILE\"");
 
+    expect(script).toContain('-auth "$XAUTHORITY" -nolisten tcp');
+    expect(script).not.toMatch(/\s-ac\s/);
+    expect(script).toContain("MIT-MAGIC-COOKIE-1");
+    expect(script).toContain('if [ "$pid" -gt 0 ]; then kill "$pid"');
+    expect(script).not.toContain('kill "$VNC_PID" "$TERM_PID"');
+    for (const pkg of ["apt", "dnf", "yum", "zypper", "apk", "pacman"] as const) {
+      expect(buildLinuxDesktopInstallCommand(pkg, false)).toContain("xauth");
+    }
+
     // Verify shell syntax directly with POSIX `sh -n`.
     execFileSync("sh", ["-n"], { input: script, stdio: ["pipe", "pipe", "pipe"] });
+  });
+
+  it("generates a fresh, private X11 cookie on the host and cleans up when xauth fails", () => {
+    const script = buildLinuxStartXvfbScript("test", 1024, 640, "testonly");
+    const setup = script.slice(script.indexOf("umask 077"), script.indexOf("nohup Xvfb"));
+    const run = (fail: boolean) => execFileSync("sh", ["-s"], {
+      encoding: "utf8",
+      input: `
+        TMP_DIR=$(mktemp -d)/session
+        DISP_NUM=99
+        xauth() {
+          [ "$#" -eq 3 ] && [ "$3" = "$XAUTHORITY" ] || exit 2
+          cat > "$XAUTHORITY"
+          return ${fail ? 1 : 0}
+        }
+        (
+          ${setup}
+          cat "$XAUTHORITY"
+        )
+        status=$?
+        [ ! -e "$TMP_DIR" ] || exit 3
+        rmdir "$(dirname "$TMP_DIR")"
+        [ "$status" -eq ${fail ? 1 : 0} ] || exit 4
+      `,
+    });
+    const first = run(false);
+    expect(first).toMatch(/^add :99 MIT-MAGIC-COOKIE-1 [0-9a-f]{32}\n$/);
+    expect(run(false)).not.toEqual(first);
+    expect(run(true)).toBe("");
+  });
+
+  it("skips absent desktop processes when handling x11vnc startup failure", () => {
+    const script = buildLinuxStartXvfbScript("test", 1024, 640, "testonly");
+    const cleanup = script.slice(script.indexOf("  for pid in"), script.indexOf("  done", script.indexOf("  for pid in")) + 6);
+    const output = execFileSync("sh", ["-s"], {
+      encoding: "utf8",
+      input: `
+        exec 3>&1
+        VNC_PID=101 TERM_PID=0 PANEL_PID=0 WM_PID=0 XVFB_PID=105
+        record_signal() { echo "$*" >&3; }
+        ${cleanup.replaceAll("kill ", "record_signal ")}
+      `,
+    });
+    expect(output.trim().split("\n")).toEqual(["101", "105"]);
   });
 
   it("generates sanitized .rdp connection files without embedding passwords", () => {

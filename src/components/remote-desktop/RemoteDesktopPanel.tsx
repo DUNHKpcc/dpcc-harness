@@ -386,13 +386,15 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
 
   const handleCopyDisplay = useCallback(() => {
     if (!session?.remoteDisplay) return;
-    void navigator.clipboard.writeText(`DISPLAY=${session.remoteDisplay}`).then(() => {
+    const environment = [`DISPLAY=${session.remoteDisplay}`];
+    if (session.xauthorityPath) environment.push(`XAUTHORITY=${session.xauthorityPath}`);
+    void navigator.clipboard.writeText(environment.join(" ")).then(() => {
       setCopiedDisplay(true);
       setTimeout(() => setCopiedDisplay(false), 1800);
     }).catch(() => {
       // Clipboard API may be unavailable.
     });
-  }, [session?.remoteDisplay]);
+  }, [session?.remoteDisplay, session?.xauthorityPath]);
 
   const handleSyncClipboard = useCallback(() => {
     void navigator.clipboard.readText().then((text) => {
@@ -1058,7 +1060,7 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
                             <SelectContent>
                               {probe.linux.existingVncPorts.map((port) => (
                                 <SelectItem key={port} value={String(port)} className="text-xs">
-                                  :{port - 5900} (port {port})
+                                  {probe.linux?.vncDisplays[port]} (port {port})
                                 </SelectItem>
                               ))}
                             </SelectContent>
@@ -1099,7 +1101,7 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
                           {t("linux.xvfbDesc")}
                         </p>
                       </div>
-                      <Badge variant={probe.linux.hasXvfb && probe.linux.hasX11vnc ? "secondary" : "outline"}>
+                      <Badge variant={probe.linux.hasXvfb && probe.linux.hasX11vnc && probe.linux.hasXauth ? "secondary" : "outline"}>
                         Xvfb
                       </Badge>
                     </div>
@@ -1111,6 +1113,9 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
                       <Badge variant={probe.linux.hasX11vnc ? "secondary" : "destructive"} className="font-mono text-[10px]">
                         x11vnc: {probe.linux.hasX11vnc ? "OK" : t("linux.missing")}
                       </Badge>
+                      <Badge variant={probe.linux.hasXauth ? "secondary" : "destructive"} className="font-mono text-[10px]">
+                        xauth: {probe.linux.hasXauth ? "OK" : t("linux.missing")}
+                      </Badge>
                       {probe.linux.windowManagers.length > 0 && (
                         <Badge variant="outline" className="font-mono text-[10px]">
                           WM: {probe.linux.windowManagers[0]}
@@ -1118,7 +1123,7 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
                       )}
                     </div>
 
-                    {probe.linux.hasXvfb && probe.linux.hasX11vnc ? (
+                    {probe.linux.hasXvfb && probe.linux.hasX11vnc && probe.linux.hasXauth ? (
                       <div className="space-y-3">
                         <div className="space-y-1.5">
                           <label className="text-xs font-medium text-muted-foreground">

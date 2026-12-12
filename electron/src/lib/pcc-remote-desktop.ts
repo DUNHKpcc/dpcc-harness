@@ -265,6 +265,7 @@ export const LINUX_DESKTOP_PROBE_SCRIPT = String.raw`
 export LC_ALL=C
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$HOME/.local/bin:$PATH"
 host_name=$(hostname 2>/dev/null || uname -n 2>/dev/null || printf '')
+has_xauth=0; command -v xauth >/dev/null 2>&1 && has_xauth=1
 has_xvfb=0; command -v Xvfb >/dev/null 2>&1 && has_xvfb=1
 has_x11vnc=0; command -v x11vnc >/dev/null 2>&1 && has_x11vnc=1
 has_tigervnc=0; (command -v Xvnc >/dev/null 2>&1 || command -v vncserver >/dev/null 2>&1) && has_tigervnc=1
@@ -279,6 +280,23 @@ fi
 displays=""
 if [ -d /tmp/.X11-unix ]; then
   displays=$(ls -1 /tmp/.X11-unix 2>/dev/null | sed -n 's/^X\([0-9][0-9]*\)$/:\1/p' | sort -u | paste -sd, -)
+fi
+
+# A listening port need not equal 5900 + DISPLAY. Only report confirmed
+# mappings from the listening process. Never send command lines to the client.
+vnc_displays=""
+if [ -n "$vnc_ports" ] && command -v ss >/dev/null 2>&1; then
+  vnc_displays=$(ss -ltnpH 2>/dev/null | awk '$4 ~ /:59[0-9][0-9]$/ {print $4, $6}' |
+    while read -r addr proc; do
+      port=$(printf '%s' "$addr" | sed 's/.*://')
+      pid=$(printf '%s' "$proc" | sed -n 's/.*pid=\([0-9][0-9]*\),.*/\1/p')
+      [ -n "$pid" ] && [ -r "/proc/$pid/cmdline" ] || continue
+      display=$(tr '\000' '\n' <"/proc/$pid/cmdline" 2>/dev/null | awk '
+        NR==1 {vnc=($0 ~ /(^|\/)(Xvnc|Xtigervnc)$/); mirror=($0 ~ /(^|\/)x11vnc$/)}
+        (vnc && NR==2 || mirror && prev=="-display") && /^:[0-9]+$/ {print; exit}
+        {prev=$0}')
+      if [ -n "$display" ]; then printf '%s=%s\n' "$port" "$display"; fi
+    done | sort -u | paste -sd, -)
 fi
 
 wms=""
@@ -318,8 +336,8 @@ if grep -qiE 'microsoft|wsl' /proc/sys/kernel/osrelease 2>/dev/null || uname -r 
   fi
 fi
 
-printf 'PCC_DESKTOP_LINUX_V1\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
-  "$host_name" "$has_xvfb" "$has_x11vnc" "$has_tigervnc" "$vnc_ports" "$displays" "$wms" "$can_install" "$pkg_mgr" "$is_wsl" "$wsl_host_ip"
+printf 'PCC_DESKTOP_LINUX_V1\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+  "$host_name" "$has_xvfb" "$has_x11vnc" "$has_tigervnc" "$vnc_ports" "$displays" "$wms" "$can_install" "$pkg_mgr" "$is_wsl" "$wsl_host_ip" "$has_xauth" "$vnc_displays"
 `;
 
 export const WSL_WINDOWS_RDP_PROBE_SCRIPT = String.raw`
@@ -381,6 +399,8 @@ export function parseLinuxDesktopProbe(
     rawPkgMgr,
     rawIsWsl,
     rawWslHostIp,
+    rawXauth,
+    rawVncDisplays,
   ] = parts;
 
   const existingVncPorts = (rawPorts ?? "")
@@ -392,6 +412,22 @@ export function parseLinuxDesktopProbe(
     .split(",")
     .map((token) => token.trim())
     .filter((disp) => /^:\d+$/.test(disp));
+
+  const vncDisplays: Record<number, string> = {};
+  const ambiguous = new Set<number>();
+  for (const mapping of (rawVncDisplays ?? "").split(",")) {
+    const match = /^(59[0-9]{2})=(:[0-9]+)$/.exec(mapping);
+    if (!match) continue;
+    const port = Number(match[1]);
+    const display = match[2];
+    if (!existingVncPorts.includes(port) || ambiguous.has(port)) continue;
+    if (!existingDisplays.includes(display) || (vncDisplays[port] && vncDisplays[port] !== display)) {
+      delete vncDisplays[port];
+      ambiguous.add(port);
+    } else {
+      vncDisplays[port] = display;
+    }
+  }
 
   const windowManagers = (rawWms ?? "")
     .split(",")
@@ -406,6 +442,8 @@ export function parseLinuxDesktopProbe(
     isWsl: rawIsWsl === "1",
     wslHostIp: trimmedWslIp && isPrivateOrLoopbackIpv4(trimmedWslIp) ? trimmedWslIp : null,
     linux: {
+      vncDisplays,
+      hasXauth: rawXauth === "1",
       hasXvfb: rawXvfb === "1",
       hasX11vnc: rawX11vnc === "1",
       hasTigerVnc: rawTigerVnc === "1",
@@ -609,7 +647,7 @@ export function buildLinuxStartXvfbScript(
 export LC_ALL=C
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$HOME/.local/bin:$PATH"
 
-if ! command -v Xvfb >/dev/null 2>&1 || ! command -v x11vnc >/dev/null 2>&1; then
+if ! command -v Xvfb >/dev/null 2>&1 || ! command -v x11vnc >/dev/null 2>&1 || ! command -v xauth >/dev/null 2>&1; then
   printf 'PCC_DESKTOP_MISSING_DEPS\\n'
   exit 0
 fi
@@ -617,13 +655,14 @@ fi
 SESSION_TAG='${sessionTag}'
 TMP_DIR="/tmp/pcc-remote-desktop-$SESSION_TAG"
 umask 077
-mkdir -p "$TMP_DIR"
+mkdir "$TMP_DIR" || exit 1
+trap 'rm -rf "$TMP_DIR"' EXIT
 PASS_FILE="$TMP_DIR/vnc.pass"
 
-cat >"$PASS_FILE" <<'PCC_VNC_PASS_EOF'
+cat >"$PASS_FILE" <<'PCC_VNC_PASS_EOF' || exit 1
 ${vncPassword}
 PCC_VNC_PASS_EOF
-chmod 600 "$PASS_FILE"
+chmod 600 "$PASS_FILE" || exit 1
 
 DISP_NUM=""
 for n in $(seq 99 -1 80); do
@@ -633,7 +672,6 @@ for n in $(seq 99 -1 80); do
   fi
 done
 if [ -z "$DISP_NUM" ]; then
-  rm -rf "$TMP_DIR"
   printf 'PCC_DESKTOP_ERROR\\tno_free_display\\n'
   exit 1
 fi
@@ -650,16 +688,24 @@ for p in $(seq 5920 5999); do
   fi
 done
 if [ -z "$PORT_NUM" ]; then
-  rm -rf "$TMP_DIR"
   printf 'PCC_DESKTOP_ERROR\\tno_free_port\\n'
   exit 1
 fi
 
-nohup Xvfb ":$DISP_NUM" -screen 0 ${width}x${height}x24 -ac -nolisten tcp >"$TMP_DIR/xvfb.log" 2>&1 </dev/null &
+export XAUTHORITY="$TMP_DIR/Xauthority"
+cookie=$(od -An -N16 -tx1 /dev/urandom | tr -d '[:space:]')
+if ! printf '%s' "$cookie" | grep -Eq '^[0-9a-f]{32}$'; then exit 1; fi
+xauth -q -f "$XAUTHORITY" <<PCC_XAUTH_EOF || exit 1
+add :$DISP_NUM MIT-MAGIC-COOKIE-1 $cookie
+PCC_XAUTH_EOF
+unset cookie
+[ -s "$XAUTHORITY" ] || exit 1
+nohup Xvfb ":$DISP_NUM" -screen 0 ${width}x${height}x24 -auth "$XAUTHORITY" -nolisten tcp >"$TMP_DIR/xvfb.log" 2>&1 </dev/null &
 XVFB_PID=$!
 
 ready=0
 for _ in $(seq 1 40); do
+  kill -0 "$XVFB_PID" >/dev/null 2>&1 || break
   if [ -S "/tmp/.X11-unix/X$DISP_NUM" ]; then
     ready=1
     break
@@ -668,7 +714,6 @@ for _ in $(seq 1 40); do
 done
 if [ "$ready" != "1" ]; then
   kill "$XVFB_PID" >/dev/null 2>&1 || true
-  rm -rf "$TMP_DIR"
   printf 'PCC_DESKTOP_ERROR\\txvfb_start_failed\\n'
   exit 1
 fi
@@ -736,20 +781,22 @@ for _ in $(seq 1 40); do
       break
     fi
   else
-    vnc_ready=1
     sleep 0.4
+    if kill -0 "$VNC_PID" >/dev/null 2>&1; then vnc_ready=1; fi
     break
   fi
   sleep 0.15
 done
 
 if [ "$vnc_ready" != "1" ]; then
-  kill "$VNC_PID" "$TERM_PID" "$PANEL_PID" "$WM_PID" "$XVFB_PID" >/dev/null 2>&1 || true
-  rm -rf "$TMP_DIR"
+  for pid in "$VNC_PID" "$TERM_PID" "$PANEL_PID" "$WM_PID" "$XVFB_PID"; do
+    if [ "$pid" -gt 0 ]; then kill "$pid" >/dev/null 2>&1 || true; fi
+  done
   printf 'PCC_DESKTOP_ERROR\\tx11vnc_start_failed\\n'
   exit 1
 fi
 
+trap - EXIT
 printf 'PCC_DESKTOP_XVFB_V1\\t:%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n' \\
   "$DISP_NUM" "$PORT_NUM" "$XVFB_PID" "$WM_PID" "$VNC_PID" "$TMP_DIR" "$PANEL_PID" "$TERM_PID"
 `;
@@ -897,10 +944,11 @@ export async function startPccRemoteDesktop(
     ) {
       remotePort = chosenExistingPort;
       mode = "existing-vnc";
-      remoteDisplay = linuxInfo?.existingDisplays[0] ?? null;
+      remoteDisplay = linuxInfo?.vncDisplays[remotePort] ?? null;
     } else {
       // Launch on-demand Xvfb + x11vnc bound strictly to localhost
       const missing: string[] = [];
+      if (linuxInfo && !linuxInfo.hasXauth) missing.push("xauth");
       if (linuxInfo && !linuxInfo.hasXvfb) missing.push("xvfb");
       if (linuxInfo && !linuxInfo.hasX11vnc) missing.push("x11vnc");
       if (missing.length > 0) {
@@ -929,8 +977,8 @@ export async function startPccRemoteDesktop(
         return {
           ok: false,
           error: "vnc_dependencies_missing",
-          missingPackages: ["xvfb", "x11vnc"],
-          message: "Xvfb or x11vnc is not installed on the remote Linux host.",
+          missingPackages: ["xvfb", "x11vnc", "xauth"],
+          message: "Xvfb, x11vnc, or xauth is not installed on the remote Linux host.",
         };
       }
       if (parsedStart.kind === "error") {
@@ -1038,7 +1086,7 @@ export async function startPccRemoteDesktop(
   const session: PccRemoteDesktopSession = {
     sessionId,
     profileId: target.profileId,
-    os: probe.os,
+    os: protocol === "vnc" && probe.isWsl ? "linux" : probe.os,
     protocol,
     mode,
     wsUrl: bridge.wsUrl,
@@ -1046,6 +1094,7 @@ export async function startPccRemoteDesktop(
     ...(vncPassword ? { vncPassword } : {}),
     ...(protocol === "rdp" ? { rdpDestination: `127.0.0.1:${localTunnelPort}`, rdpDefaultUsername } : {}),
     ...(remoteDisplay ? { remoteDisplay } : {}),
+    ...(remoteXvfb ? { xauthorityPath: `${remoteXvfb.tmpDir}/Xauthority` } : {}),
     remotePort,
     width,
     height,
@@ -1147,17 +1196,17 @@ export function buildLinuxDesktopInstallCommand(
   const prefix = useSudo ? "sudo " : "";
   switch (packageManager) {
     case "apt":
-      return `${prefix}apt-get update -qq && ${prefix}DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xvfb x11vnc openbox xterm x11-xserver-utils tint2`;
+      return `${prefix}apt-get update -qq && ${prefix}DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xvfb x11vnc xauth openbox xterm x11-xserver-utils tint2`;
     case "dnf":
-      return `${prefix}dnf install -y xorg-x11-server-Xvfb x11vnc openbox xterm xsetroot`;
+      return `${prefix}dnf install -y xorg-x11-server-Xvfb x11vnc xorg-x11-xauth openbox xterm xsetroot`;
     case "yum":
-      return `${prefix}yum install -y xorg-x11-server-Xvfb x11vnc openbox xterm xsetroot`;
+      return `${prefix}yum install -y xorg-x11-server-Xvfb x11vnc xorg-x11-xauth openbox xterm xsetroot`;
     case "pacman":
-      return `${prefix}pacman -Sy --noconfirm xorg-server-xvfb x11vnc openbox xterm xorg-xsetroot`;
+      return `${prefix}pacman -Sy --noconfirm xorg-server-xvfb x11vnc xorg-xauth openbox xterm xorg-xsetroot`;
     case "apk":
-      return `${prefix}apk add --no-cache xvfb x11vnc openbox xterm xsetroot`;
+      return `${prefix}apk add --no-cache xvfb x11vnc xauth openbox xterm xsetroot`;
     case "zypper":
-      return `${prefix}zypper --non-interactive install xorg-x11-server-extra x11vnc openbox xterm xsetroot`;
+      return `${prefix}zypper --non-interactive install xorg-x11-server-extra x11vnc xauth openbox xterm xsetroot`;
   }
 }
 
@@ -1192,7 +1241,7 @@ export async function provisionPccRemoteDesktop(
     return { ok: false, output: probe.message ?? "", errorCode };
   }
 
-  if (probe.probe.os !== "linux" || !probe.probe.linux) {
+  if ((probe.probe.os !== "linux" && !probe.probe.isWsl) || !probe.probe.linux) {
     emit({ step: "detect", status: "error", message: "Auto-install is only supported on Linux hosts." });
     return { ok: false, output: "", errorCode: "unsupported_os" };
   }
@@ -1227,22 +1276,22 @@ SUDO=""
 if [ "$(id -u)" != "0" ]; then SUDO="sudo -n"; fi
 case "${packageManager}" in
   apt)
-    $SUDO apt-get update -qq && $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y xvfb x11vnc openbox xterm x11-xserver-utils && ($SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y tint2 || true)
+    $SUDO apt-get update -qq && $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y xvfb x11vnc xauth openbox xterm x11-xserver-utils && ($SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y tint2 || true)
     ;;
   dnf)
-    $SUDO dnf install -y xorg-x11-server-Xvfb x11vnc openbox xterm xsetroot
+    $SUDO dnf install -y xorg-x11-server-Xvfb x11vnc xorg-x11-xauth openbox xterm xsetroot
     ;;
   yum)
-    $SUDO yum install -y xorg-x11-server-Xvfb x11vnc openbox xterm xsetroot
+    $SUDO yum install -y xorg-x11-server-Xvfb x11vnc xorg-x11-xauth openbox xterm xsetroot
     ;;
   pacman)
-    $SUDO pacman -Sy --noconfirm xorg-server-xvfb x11vnc openbox xterm xorg-xsetroot
+    $SUDO pacman -Sy --noconfirm xorg-server-xvfb x11vnc xorg-xauth openbox xterm xorg-xsetroot
     ;;
   apk)
-    $SUDO apk add --no-cache xvfb x11vnc openbox xterm xsetroot
+    $SUDO apk add --no-cache xvfb x11vnc xauth openbox xterm xsetroot
     ;;
   zypper)
-    $SUDO zypper --non-interactive install xorg-x11-server-extra x11vnc openbox xterm xsetroot
+    $SUDO zypper --non-interactive install xorg-x11-server-extra x11vnc xauth openbox xterm xsetroot
     ;;
 esac
 `;
@@ -1304,8 +1353,8 @@ esac
   emit({ step: "verify", status: "running", message: "Verifying Xvfb and x11vnc..." });
 
   const verify = await probePccRemoteDesktop(profileId);
-  if (!verify.ok || !verify.probe.linux?.hasXvfb || !verify.probe.linux?.hasX11vnc) {
-    emit({ step: "verify", status: "error", message: "Xvfb or x11vnc still missing after install" });
+  if (!verify.ok || !verify.probe.linux?.hasXvfb || !verify.probe.linux.hasX11vnc || !verify.probe.linux.hasXauth) {
+    emit({ step: "verify", status: "error", message: "Xvfb, x11vnc, or xauth still missing after install" });
     return { ok: false, output: installOutcome.output, manualCommand, errorCode: "install_failed" };
   }
 
@@ -1333,12 +1382,16 @@ export async function launchPccRemoteDesktopApp(
     return { ok: false, error: "unsupported_mode" };
   }
 
+  const xauthority = entry.session.xauthorityPath
+    ? `export XAUTHORITY='${entry.session.xauthorityPath}'`
+    : "";
   let script: string;
   if (preset === "terminal") {
     script = `
 export LC_ALL=C
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$HOME/.local/bin:$PATH"
 export DISPLAY='${display}'
+${xauthority}
 
 launch_term() {
   if command -v xterm >/dev/null 2>&1; then
@@ -1404,6 +1457,7 @@ printf 'PCC_APP_MISSING\\txterm\\n'
 export LC_ALL=C
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$HOME/.local/bin:$PATH"
 export DISPLAY='${display}'
+${xauthority}
 EXTRA_FLAGS=""
 if [ "$(id -u)" = "0" ]; then EXTRA_FLAGS="--no-sandbox"; fi
 URL_ARG='${escapedUrl}'
@@ -1440,6 +1494,7 @@ printf 'PCC_APP_MISSING\\tbrowser\\n'
 export LC_ALL=C
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$HOME/.local/bin:$PATH"
 export DISPLAY='${display}'
+${xauthority}
 nohup sh -c '${escapedCmd}' >/dev/null 2>&1 </dev/null &
 printf 'PCC_APP_OK\\tcustom\\n'
 `;

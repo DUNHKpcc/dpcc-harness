@@ -334,10 +334,12 @@ export type PccRemoteDesktopLinuxPackageManager =
 
 export interface PccRemoteDesktopLinuxProbe {
   hasXvfb: boolean;
+  hasXauth: boolean;
   hasX11vnc: boolean;
   hasTigerVnc: boolean;
   existingVncPorts: number[];
   existingDisplays: string[];
+  vncDisplays: Record<number, string>;
   windowManagers: string[];
   canAutoInstall: boolean;
   packageManager: PccRemoteDesktopLinuxPackageManager | null;
@@ -393,8 +395,10 @@ export interface PccRemoteDesktopSession {
   rdpDestination?: string;
   /** Non-secret default Windows username discovered during probe. */
   rdpDefaultUsername?: string | null;
-  /** Remote X11 DISPLAY (e.g. `:99`) when running an on-demand Xvfb virtual desktop. */
+  /** Verified X11 display for the selected listener or the managed Xvfb session. */
   remoteDisplay?: string | null;
+  /** Remote path only. The authentication cookie never leaves the host. */
+  xauthorityPath?: string;
   remotePort: number;
   width: number;
   height: number;

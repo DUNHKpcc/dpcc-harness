@@ -458,7 +458,7 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
       } else {
         setErrorMessage(
           res.error === "native_client_missing"
-            ? t("windows.nativeRdpMissing", { address: res.address ?? "127.0.0.1" })
+            ? t("windows.nativeRdpMissing")
             : res.message || t(`errors.${res.error}`, { defaultValue: res.error }),
         );
       }

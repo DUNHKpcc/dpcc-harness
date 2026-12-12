@@ -1153,7 +1153,9 @@ export async function stopPccRemoteDesktop(rawSessionId: unknown): Promise<{ ok:
       entry.tunnelProc.kill("SIGTERM");
       setTimeout(() => {
         try {
-          if (!entry.tunnelProc.killed) entry.tunnelProc.kill("SIGKILL");
+          if (entry.tunnelProc.exitCode === null && entry.tunnelProc.signalCode === null) {
+            entry.tunnelProc.kill("SIGKILL");
+          }
         } catch {
           // Process already dead.
         }
@@ -1572,6 +1574,7 @@ export async function openPccRemoteNativeRdp(
     entry = undefined;
   }
 
+  const ownsSession = !entry;
   if (!entry) {
     const started = await startPccRemoteDesktop(
       { profileId, protocol: "rdp" },
@@ -1601,54 +1604,39 @@ export async function openPccRemoteNativeRdp(
   const rdpContent = buildRdpConnectionFileContent(address, effectiveUser);
   const rdpFilePath = path.join(os.tmpdir(), `pcc-remote-${entry.session.sessionId}.rdp`);
 
+  let launched = false;
+  let fileWritten = false;
   try {
     fs.writeFileSync(rdpFilePath, rdpContent, { encoding: "utf8", mode: 0o600 });
+    fileWritten = true;
     entry.rdpTempFile = rdpFilePath;
+    if (process.platform === "win32") {
+      await new Promise<void>((resolve, reject) => {
+        const child = spawn("mstsc.exe", [rdpFilePath], {
+          detached: true,
+          stdio: "ignore",
+          windowsHide: false,
+        });
+        child.once("error", reject);
+        child.once("spawn", () => {
+          child.unref();
+          resolve();
+        });
+      });
+    } else {
+      if (!options?.openPath) throw new Error("No native RDP launcher configured.");
+      const openError = await options.openPath(rdpFilePath);
+      if (openError) throw new Error(openError);
+    }
+    launched = true;
+    return { ok: true, address, sessionId: entry.session.sessionId };
   } catch (err) {
     return {
       ok: false,
-      error: "tunnel_failed",
-      address,
-      message: err instanceof Error ? err.message : "Failed to write temporary .rdp file",
+      error: fileWritten ? "native_client_missing" : "tunnel_failed",
+      message: err instanceof Error ? err.message : "Failed to launch native RDP",
     };
+  } finally {
+    if (!launched && ownsSession) await stopPccRemoteDesktop(entry.session.sessionId);
   }
-
-  if (process.platform === "win32") {
-    try {
-      const child = spawn("mstsc.exe", [rdpFilePath], {
-        detached: true,
-        stdio: "ignore",
-        windowsHide: false,
-      });
-      child.unref();
-      return { ok: true, address, sessionId: entry.session.sessionId };
-    } catch (err) {
-      return {
-        ok: false,
-        error: "native_client_missing",
-        address,
-        message: err instanceof Error ? err.message : "Failed to launch mstsc.exe",
-      };
-    }
-  }
-
-  if (options?.openPath) {
-    const openError = await options.openPath(rdpFilePath);
-    if (openError) {
-      return {
-        ok: false,
-        error: "native_client_missing",
-        address,
-        message: openError,
-      };
-    }
-    return { ok: true, address, sessionId: entry.session.sessionId };
-  }
-
-  return {
-    ok: false,
-    error: "native_client_missing",
-    address,
-    message: "No native RDP launcher configured.",
-  };
 }

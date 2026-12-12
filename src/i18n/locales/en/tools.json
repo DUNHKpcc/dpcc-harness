@@ -189,7 +189,7 @@
       "openNativeRdp": "Open in Native RDP Client (H.264 / Smooth)",
       "openNativeRdpButton": "Open in Native RDP Client (Smooth H.264)",
       "nativeRdpLaunched": "Opened native RDP client via SSH tunnel ({{address}})",
-      "nativeRdpMissing": "No native RDP app found (install Windows App / Microsoft Remote Desktop on macOS, or connect manually to {{address}})."
+      "nativeRdpMissing": "No native RDP app found (install Windows App / Microsoft Remote Desktop on macOS, then retry)."
     },
     "linux": {
       "existingVncTitle": "Existing VNC Session",
@@ -201,10 +201,10 @@
       "xvfbDesc": "Launch an isolated headless X11 desktop bound strictly to localhost with a one-time password.",
       "missing": "Missing",
       "launchXvfbButton": "Launch Xvfb Virtual Desktop",
-      "missingDepsHint": "Xvfb and x11vnc are required for on-demand virtual desktops on headless Linux servers.",
-      "installButton": "Install Xvfb & x11vnc on Remote Host",
+      "missingDepsHint": "Xvfb, x11vnc and xauth are required for on-demand virtual desktops on headless Linux servers.",
+      "installButton": "Install Xvfb, x11vnc & xauth on Remote Host",
       "installing": "Installing remote desktop packages…",
-      "installSuccess": "Xvfb and x11vnc installed successfully.",
+      "installSuccess": "Xvfb, x11vnc and xauth installed successfully.",
       "manualInstallHint": "Run this command manually on the remote Linux host if sudo requires a password:",
       "copyDisplayTooltip": "Click to copy DISPLAY env var for remote GUI apps",
       "vncAuthTitle": "VNC Password Required",
@@ -225,7 +225,7 @@
       "ssh_failed": "SSH connection to remote host failed.",
       "unsupported_os": "Embedded remote desktop currently supports Windows (RDP) and Linux (VNC / Xvfb) hosts.",
       "timeout": "Timed out communicating with the remote host.",
-      "vnc_dependencies_missing": "Xvfb or x11vnc is missing on the remote Linux host.",
+      "vnc_dependencies_missing": "Xvfb, x11vnc or xauth is missing on the remote Linux host.",
       "rdp_disabled": "Remote Desktop (RDP) is disabled on the remote Windows host.",
       "tunnel_failed": "Failed to establish SSH port-forwarding tunnel.",
       "tunnel_closed": "SSH tunnel closed unexpectedly.",

@@ -957,7 +957,7 @@
       "done": "完成",
       "succeeded": "远端部署与校验通过（Claude Code {{version}}）",
       "wslSetupTitle": "Windows PowerShell（以管理员身份运行）",
-      "wslSetupHint": "开启 WSL 并安装 Ubuntu（如首次开启需重启 Windows）后，再次点击「重新部署」即可自动将 SSH 切到 WSL 并部署 Claude Code；远端桌面仍会自动使用 Windows 原生 RDP。",
+      "wslSetupHint": "开启 WSL 并安装发行版后再重试。切换 Windows OpenSSH 默认 Shell 会影响所有用户，应用会先请求确认。",
       "copyCommand": "复制命令",
       "copiedCommand": "已复制",
       "steps": {
@@ -982,7 +982,9 @@
         "remote_claude_outdated": "远端 claude 版本仍低于 2.1.248",
         "windows_wsl_required": "检测到远端是原生 Windows 且未开启 WSL — 请先开启 WSL，PCC Remote 将自动在 WSL 内运行 Claude Code",
         "windows_wsl_distro_missing": "远端 Windows 已开启 WSL，但尚未安装任何 Linux 发行版（如 Ubuntu）",
-        "windows_wsl_admin_required": "远端 Windows 的 WSL 已就绪，但切换 OpenSSH DefaultShell 需要管理员权限，请以管理员身份运行下方命令后重试",
+        "windows_wsl_cancelled": "已取消修改 Windows OpenSSH 默认 Shell。",
+        "windows_wsl_switch_failed": "SSH 切换或验证失败，请查看日志中的恢复状态。",
+        "windows_wsl_admin_required": "请使用具有管理员权限的 Windows SSH 账户重新部署。",
         "timeout": "远端部署超时，请检查服务器网络与连通性",
         "unknown": "远端部署失败，请查看上方日志"
       }

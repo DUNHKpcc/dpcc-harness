@@ -186,7 +186,7 @@
       "openNativeRdp": "用系统原生 RDP 客户端打开（H.264 流畅模式）",
       "openNativeRdpButton": "用系统原生 RDP 客户端打开（H.264 更流畅）",
       "nativeRdpLaunched": "已通过 SSH 隧道（{{address}}）唤起系统原生 RDP 客户端",
-      "nativeRdpMissing": "未检测到系统原生 RDP 客户端（macOS 请安装 Windows App / Microsoft Remote Desktop，或手动连接 {{address}}）。"
+      "nativeRdpMissing": "未检测到系统原生 RDP 客户端（macOS 请安装 Windows App / Microsoft Remote Desktop，安装后请重试）。"
     },
     "linux": {
       "existingVncTitle": "已有 VNC 会话",
@@ -198,10 +198,10 @@
       "xvfbDesc": "按需在远端拉起隔离的 Xvfb 虚拟桌面，仅监听 127.0.0.1 并使用一次性随机密码。",
       "missing": "未安装",
       "launchXvfbButton": "启动 Xvfb 虚拟桌面",
-      "missingDepsHint": "无头 Linux 服务器按需启动虚拟桌面需要 Xvfb 和 x11vnc。",
-      "installButton": "一键在远端安装 Xvfb 与 x11vnc",
+      "missingDepsHint": "无头 Linux 服务器按需启动虚拟桌面需要 Xvfb、x11vnc 和 xauth。",
+      "installButton": "一键在远端安装 Xvfb、x11vnc 与 xauth",
       "installing": "正在远端安装桌面依赖…",
-      "installSuccess": "Xvfb 与 x11vnc 安装完成。",
+      "installSuccess": "Xvfb、x11vnc 与 xauth 安装完成。",
       "manualInstallHint": "若远端需要交互式 sudo 密码，请复制以下命令在服务器上手动执行：",
       "copyDisplayTooltip": "点击复制 DISPLAY 环境变量，方便在远端运行 GUI 程序",
       "vncAuthTitle": "需要 VNC 密码",
@@ -222,7 +222,7 @@
       "ssh_failed": "SSH 连接远端服务器失败。",
       "unsupported_os": "当前内置远端桌面仅支持 Windows（RDP）与 Linux（VNC / Xvfb）服务器。",
       "timeout": "与远端服务器通信超时。",
-      "vnc_dependencies_missing": "远端 Linux 服务器缺少 Xvfb 或 x11vnc。",
+      "vnc_dependencies_missing": "远端 Linux 服务器缺少 Xvfb、x11vnc 或 xauth。",
       "rdp_disabled": "远端 Windows 服务器未启用远程桌面（RDP）。",
       "tunnel_failed": "建立 SSH 端口转发隧道失败。",
       "tunnel_closed": "SSH 隧道已断开。",

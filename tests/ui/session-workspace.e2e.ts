@@ -53,6 +53,24 @@ test("keeps PCC Remote performance beside the chat and pauses when hidden", asyn
     });
   }, project.id);
   await electronApp.evaluate(({ ipcMain }) => {
+    const fixtures = {
+      "pcc-remote:claude-account": { ok: true, snapshot: { customGatewayHost: "origin-api.dpccgaming.xyz" } },
+      "account-auth:get-status": { status: "connected", account: { displayName: "Fixture User" } },
+      "account:config": { hasAccessToken: true, hasToken: false, cacheKey: "remote-fixture" },
+      "account:status": { name: "Fixture", logoUrl: "", quotaPerUnit: 500000 },
+      "account:overview": {
+        balance: { remainingUsd: 42.75, usedUsd: 57.25, totalUsd: 100, unlimited: false },
+        subscription: { error: "not_configured" },
+      },
+      "account:usageStatsCached": {
+        totalTokens: 1500, peakDayTokens: 1500, currentStreak: 1,
+        days: [{ date: new Date().toISOString().slice(0, 10), tokens: 1500, count: 1 }],
+      },
+    };
+    for (const [channel, value] of Object.entries(fixtures)) {
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, () => value);
+    }
     let calls = 0;
     ipcMain.removeHandler("pcc-remote:performance");
     ipcMain.handle("pcc-remote:performance", (_event, profileId: string) => {
@@ -81,6 +99,17 @@ test("keeps PCC Remote performance beside the chat and pauses when hidden", asyn
   await expect(panel).toContainText("Fixture CPU");
   await expect(panel).toContainText("8 logical cores");
   await expect(panel).toContainText("claude 42");
+  const rail = page.locator('[data-slot="pcc-remote-rail"]');
+  const desktop = rail.locator(':scope > [data-slot="pcc-remote-desktop-card"]');
+  const account = rail.locator(':scope > [data-slot="pcc-remote-dpcc-account"]');
+  await expect(account).toContainText("$42.75");
+  await expect(desktop).toBeVisible();
+  await expect(desktop.locator("canvas")).toHaveCount(0);
+  const cards = await rail.locator(":scope > *").evaluateAll((elements) =>
+    elements.map((element) => element.getBoundingClientRect().toJSON()));
+  expect(cards).toHaveLength(3);
+  expect(cards[0].bottom).toBeLessThan(cards[1].top);
+  expect(cards[1].bottom).toBeLessThan(cards[2].top);
   const cpu = panel.getByRole("progressbar", { name: "CPU" });
   const chat = page.locator('[data-slot="main-chat-content"]');
   const composer = chat.locator("[data-chat-composer]");
@@ -92,11 +121,17 @@ test("keeps PCC Remote performance beside the chat and pauses when hidden", asyn
     expect(bounds).not.toBeNull();
     expect(bounds!.x + bounds!.width).toBeLessThan(panelBounds!.x);
   }
+  await page.setViewportSize({ width: wide.width, height: 540 });
+  await account.scrollIntoViewIfNeeded();
+  await expect(account).toBeInViewport({ ratio: 0.99 });
+  expect(await rail.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+  await page.setViewportSize(wide);
   await page.clock.fastForward(30_000);
   await expect(cpu).toHaveAttribute("value", "26");
 
   await page.setViewportSize(narrow);
   await expect(panel).toHaveCount(0);
+  await expect(rail).toHaveCount(0);
   await expect(chat).toHaveCSS("margin-inline-end", "0px");
   await page.clock.fastForward(60_000);
   await page.getByRole("button", { name: "Toggle Panels" }).click();
@@ -143,6 +178,7 @@ test("keeps PCC Remote performance beside the chat and pauses when hidden", asyn
   await expect(panel).toHaveCount(0);
   await page.setViewportSize({ width: 2700, height: 850 });
   await expect(splitRemoteEntry).toBeEnabled();
+  await expect(desktop).toBeVisible();
   await expect(panel).toContainText("Fixture CPU");
   await page.setViewportSize(wide);
   await expect(splitRemoteEntry).toBeDisabled();

@@ -140,6 +140,8 @@
   },
   "remoteDesktop": {
     "title": "远端桌面",
+    "openDesktop": "打开桌面",
+    "focusDesktop": "前往桌面",
     "noProfile": "切换到 PCC Remote 会话以使用内置远端桌面。",
     "resolution": "分辨率",
     "copied": "已复制到剪贴板",

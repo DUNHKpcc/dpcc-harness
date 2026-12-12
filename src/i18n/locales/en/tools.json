@@ -143,6 +143,8 @@
   },
   "remoteDesktop": {
     "title": "Remote Desktop",
+    "openDesktop": "Open desktop",
+    "focusDesktop": "Focus desktop",
     "noProfile": "Switch to a PCC Remote session to use the embedded remote desktop.",
     "resolution": "Resolution",
     "copied": "Copied to clipboard",

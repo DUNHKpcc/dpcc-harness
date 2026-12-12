@@ -50,10 +50,12 @@ import type {
   PccRemoteDesktopProvisionProgressEvent,
   PccRemoteDesktopSession,
 } from "@shared/types/pcc-remote";
+import { registerDesktopPanel } from "./desktop-preview";
 import { RdpCanvas, type RdpCredentials } from "./RdpCanvas";
 import { VncCanvas, type RemoteDesktopCanvasHandle } from "./VncCanvas";
 
 interface RemoteDesktopPanelProps {
+  chatId: string | null;
   profileId: string | null;
   headerControls?: ReactNode;
 }
@@ -86,7 +88,7 @@ export function RemoteDesktopPanel(props: RemoteDesktopPanelProps) {
   return <ProfileDesktopPanel key={props.profileId} {...props} />;
 }
 
-function ProfileDesktopPanel({ profileId, headerControls }: RemoteDesktopPanelProps) {
+function ProfileDesktopPanel({ chatId, profileId, headerControls }: RemoteDesktopPanelProps) {
   const { t } = useTranslation("tools", { keyPrefix: "remoteDesktop" });
 
   const generation = useRef(0);
@@ -127,6 +129,20 @@ function ProfileDesktopPanel({ profileId, headerControls }: RemoteDesktopPanelPr
   const [rdpPassword, setRdpPassword] = useState("");
   const [rdpDomain, setRdpDomain] = useState("");
   const [submittedRdpCreds, setSubmittedRdpCreds] = useState<RdpCredentials | null>(null);
+
+  const connected = phase === "connected";
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root || !chatId || !profileId) return;
+    return registerDesktopPanel(chatId, {
+      profileId,
+      canvas: connected ? root.querySelector("canvas") : null,
+      focus: () => {
+        if (canvasHandleRef.current) canvasHandleRef.current.focus();
+        else root.focus();
+      },
+    });
+  }, [chatId, profileId, connected]);
 
   const stopActiveSession = useCallback(async () => {
     generation.current++;
@@ -557,6 +573,8 @@ function ProfileDesktopPanel({ profileId, headerControls }: RemoteDesktopPanelPr
   return (
     <div
       ref={rootRef}
+      data-slot="remote-desktop-panel"
+      tabIndex={-1}
       className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-background text-foreground"
     >
       {/* Top header bar */}

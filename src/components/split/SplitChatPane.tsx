@@ -310,14 +310,17 @@ function SplitChatPaneInner({
               alwaysOnTop={alwaysOnTop}
               onToggleAlwaysOnTop={isActiveSessionPane ? onToggleAlwaysOnTop : undefined}
             />
-            {remoteProfileId && remotePerformanceVisible && (
-              <PccRemotePerformancePanel
-                key={remoteProfileId}
-                profileId={remoteProfileId}
-                onHide={toggleRemotePerformance}
-              />
-            )}
           </div>
+          {remoteProfileId && sessionId && remotePerformanceVisible && (
+            <PccRemotePerformancePanel
+              key={remoteProfileId}
+              profileId={remoteProfileId}
+              chatId={sessionId}
+              islandLayout={isIsland}
+              onHide={toggleRemotePerformance}
+              onOpenDesktop={toggleRemoteDesktop}
+            />
+          )}
           <div
             className="relative flex min-h-0 min-w-0 flex-1 flex-col"
             style={remotePerformanceVisible ? { marginInlineEnd: PCC_REMOTE_PERFORMANCE_RAIL_WIDTH_PX } : undefined}

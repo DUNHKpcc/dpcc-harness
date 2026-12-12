@@ -159,6 +159,7 @@ export function ToolIslandContent({
     case "remote-desktop":
       return (
         <RemoteDesktopPanel
+          chatId={sessionId}
           profileId={remoteProfileId ?? null}
           headerControls={headerControls}
         />

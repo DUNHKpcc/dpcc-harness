@@ -264,7 +264,7 @@ const PccRemoteDpccAccountView = memo(function PccRemoteDpccAccountView({
   return (
     <div
       data-slot="pcc-remote-dpcc-account"
-      className="space-y-3 border-t border-border/60 pt-3"
+      className="space-y-3 rounded-xl border border-border bg-popover p-3 shadow-md"
     >
       <div className="flex items-center gap-2">
         <PccAgentLogo className="size-4 shrink-0 rounded" />
@@ -457,7 +457,7 @@ export const PccRemoteAccountSection = memo(function PccRemoteAccountSection({
   return (
     <div
       data-slot="pcc-remote-claude-account"
-      className="space-y-3 border-t border-border/60 pt-3"
+      className="space-y-3 rounded-xl border border-border bg-popover p-3 shadow-md"
     >
       <div className="flex items-center gap-2">
         <PccRemoteLogo className="size-4 shrink-0" />

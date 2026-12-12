@@ -3,8 +3,9 @@ import { Activity, Minus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { PccRemoteAccountSection } from "@/components/PccRemoteAccountSection";
+import { RemoteDesktopCard } from "@/components/remote-desktop/RemoteDesktopCard";
 import { reportError } from "@/lib/analytics/analytics";
-import { PCC_REMOTE_PERFORMANCE_PANEL_WIDTH_PX } from "@/lib/layout/constants";
+import { PCC_REMOTE_PERFORMANCE_RAIL_WIDTH_PX } from "@/lib/layout/constants";
 import {
   getCachedRemotePerformance,
   setCachedRemotePerformance,
@@ -53,7 +54,31 @@ function Usage({ label, percent, capacity }: { label: string; percent: number; c
   );
 }
 
-export function PccRemotePerformancePanel({ profileId, onHide }: { profileId: string; onHide: () => void }) {
+interface PccRemotePerformancePanelProps {
+  profileId: string;
+  chatId: string;
+  islandLayout: boolean;
+  onHide: () => void;
+  onOpenDesktop: () => void;
+}
+
+export function PccRemotePerformancePanel({
+  profileId, chatId, islandLayout, onHide, onOpenDesktop,
+}: PccRemotePerformancePanelProps) {
+  return (
+    <div
+      data-slot="pcc-remote-rail"
+      className={`no-drag absolute end-0 bottom-0 z-10 space-y-2.5 overflow-y-auto overscroll-contain ps-5 pe-3 pt-1 pb-4 text-xs text-popover-foreground scrollbar-none ${islandLayout ? "top-8" : "top-[3.25rem]"}`}
+      style={{ width: PCC_REMOTE_PERFORMANCE_RAIL_WIDTH_PX }}
+    >
+      <PerformanceCard profileId={profileId} onHide={onHide} />
+      <RemoteDesktopCard chatId={chatId} profileId={profileId} onOpen={onOpenDesktop} />
+      <PccRemoteAccountSection profileId={profileId} />
+    </div>
+  );
+}
+
+function PerformanceCard({ profileId, onHide }: { profileId: string; onHide: () => void }) {
   const { t, i18n } = useTranslation("chat", { keyPrefix: "remotePerformance" });
   const [snapshot, setSnapshot] = useState<PccRemotePerformanceSnapshot | undefined>(
     () => getCachedRemotePerformance(profileId),
@@ -99,8 +124,7 @@ export function PccRemotePerformancePanel({ profileId, onHide }: { profileId: st
     <section
       aria-label={t("title")}
       data-slot="pcc-remote-performance"
-      className="no-drag pointer-events-auto absolute end-3 top-full z-20 mt-1 flex max-h-[78dvh] flex-col overflow-hidden rounded-xl border border-border bg-popover text-xs text-popover-foreground shadow-lg"
-      style={{ width: PCC_REMOTE_PERFORMANCE_PANEL_WIDTH_PX }}
+      className="rounded-xl border border-border bg-popover shadow-md"
     >
       <div className="flex shrink-0 items-center gap-2 border-b border-border/60 px-3 py-1.5">
         <Activity className="size-3.5 text-primary" aria-hidden="true" />
@@ -117,7 +141,7 @@ export function PccRemotePerformancePanel({ profileId, onHide }: { profileId: st
           <Minus className="size-3.5" />
         </Button>
       </div>
-      <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain scrollbar-none p-3">
+      <div className="space-y-3 p-3">
         {error && <p role="status" className="text-xs text-muted-foreground">{t(`errors.${error}`)}</p>}
         {!snapshot && !error && <p role="status" className="text-muted-foreground">{t("loading")}</p>}
         {snapshot && (
@@ -173,7 +197,6 @@ export function PccRemotePerformancePanel({ profileId, onHide }: { profileId: st
             </div>
           </>
         )}
-        <PccRemoteAccountSection profileId={profileId} />
       </div>
     </section>
   );

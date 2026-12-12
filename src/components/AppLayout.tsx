@@ -1759,14 +1759,17 @@ export function AppLayout() {
                   alwaysOnTop={alwaysOnTop}
                   onToggleAlwaysOnTop={handleToggleAlwaysOnTop}
                 />
-                {remotePerformanceProfileId && remotePerformanceVisible && (
-                  <PccRemotePerformancePanel
-                    key={remotePerformanceProfileId}
-                    profileId={remotePerformanceProfileId}
-                    onHide={toggleRemotePerformance}
-                  />
-                )}
               </div>
+              {remotePerformanceProfileId && manager.activeSessionId && remotePerformanceVisible && (
+                <PccRemotePerformancePanel
+                  key={remotePerformanceProfileId}
+                  profileId={remotePerformanceProfileId}
+                  chatId={manager.activeSessionId}
+                  islandLayout={isIsland}
+                  onHide={toggleRemotePerformance}
+                  onOpenDesktop={toggleRemoteDesktop}
+                />
+              )}
               <div
                 data-slot="main-chat-content"
                 className="relative flex min-h-0 min-w-0 flex-1 flex-col"

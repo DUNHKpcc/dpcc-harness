@@ -90,6 +90,7 @@ function ProfileDesktopPanel({ profileId, headerControls }: RemoteDesktopPanelPr
   const { t } = useTranslation("tools", { keyPrefix: "remoteDesktop" });
 
   const generation = useRef(0);
+  const submitVncPassword = useRef<((password: string) => void) | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const canvasHandleRef = useRef<RemoteDesktopCanvasHandle | null>(null);
   const activeSessionRef = useRef<PccRemoteDesktopSession | null>(null);
@@ -129,6 +130,7 @@ function ProfileDesktopPanel({ profileId, headerControls }: RemoteDesktopPanelPr
 
   const stopActiveSession = useCallback(async () => {
     generation.current++;
+    submitVncPassword.current = null;
     const current = activeSessionRef.current;
     const nativeId = nativeRdpSessionIdRef.current;
     activeSessionRef.current = null;
@@ -520,14 +522,20 @@ function ProfileDesktopPanel({ profileId, headerControls }: RemoteDesktopPanelPr
     [stopActiveSession, t],
   );
 
-  const handleVncCredentialsRequired = useCallback(() => {
+  const handleVncCredentialsRequired = useCallback((submit: (password: string) => void) => {
+    submitVncPassword.current = submit;
     setVncAuthPromptOpen(true);
   }, []);
 
   const handleSubmitVncPassword = useCallback(
-    (event: FormEvent) => {
+    (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
+      const password = new FormData(event.currentTarget).get("vncPassword");
+      if (typeof password !== "string" || !submitVncPassword.current) return;
+      const submit = submitVncPassword.current;
+      submitVncPassword.current = null;
       setVncAuthPromptOpen(false);
+      submit(password);
     },
     [],
   );
@@ -1290,8 +1298,8 @@ function ProfileDesktopPanel({ profileId, headerControls }: RemoteDesktopPanelPr
                   <Input
                     type="password"
                     autoFocus
-                    value={vncManualPassword}
-                    onChange={(e) => setVncManualPassword(e.target.value)}
+                    name="vncPassword"
+                    required
                     placeholder={t("linux.vncPasswordPlaceholder")}
                     className="h-8 text-xs"
                   />

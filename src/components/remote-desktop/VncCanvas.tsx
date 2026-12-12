@@ -14,7 +14,7 @@ export interface VncCanvasProps {
   scaleViewport: boolean;
   onConnected: () => void;
   onDisconnected: (reason: string) => void;
-  onCredentialsRequired: () => void;
+  onCredentialsRequired: (submit: (password: string) => void) => void;
   onDesktopName?: (name: string) => void;
 }
 
@@ -92,7 +92,9 @@ export const VncCanvas = forwardRef<RemoteDesktopCanvasHandle, VncCanvasProps>(
 
       const handleCredentialsRequired = () => {
         if (disposed) return;
-        callbacksRef.current.onCredentialsRequired();
+        callbacksRef.current.onCredentialsRequired((value) => {
+          if (!disposed) rfbInstance?.sendCredentials({ password: value });
+        });
       };
 
       const handleSecurityFailure = (event: CustomEvent<{ status: number; reason?: string }>) => {

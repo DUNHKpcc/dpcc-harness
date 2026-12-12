@@ -306,6 +306,7 @@
         "src/hooks/session/useExtraPaneLoader.ts",
         "src/hooks/session/useSessionRevival.ts",
         "src/hooks/useSessionManager.ts",
+        "src/components/input-bar/context-usage.ts",
         "src/components/input-bar/ContextGauge.tsx",
         "src/components/input-bar/ContextInspector.tsx",
         "src/components/input-bar/InputBar.tsx",
@@ -316,6 +317,7 @@
         "src/i18n/locales/zh/input.json"
       ],
       "tests": [
+        "src/components/input-bar/__tests__/ContextGauge.test.tsx",
         "src/lib/__tests__/pi-context-bridge.test.ts",
         "src/lib/__tests__/pcc-context-usage-extension.test.ts",
         "src/lib/background/acp-handler.test.ts",

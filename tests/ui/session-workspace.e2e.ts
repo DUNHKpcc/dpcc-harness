@@ -762,3 +762,61 @@ test("previews project files, resizes the list, and restores its width", async (
   await expect.poll(async () => list.evaluate((element) => element.getBoundingClientRect().width))
     .toBeCloseTo(resized, 0);
 });
+
+test("keeps PCC Remote context usage separate from Pi in chat and split view", async ({ page }) => {
+  await page.setViewportSize({ width: 1150, height: 800 });
+  await configureRenderer(page);
+  const project = await seedProjectAndSession(page, {
+    contextUsage: { contextWindow: 128000, inputTokens: 32000, cacheReadTokens: 0, cacheCreationTokens: 0, outputTokens: 0 },
+  });
+  await page.evaluate(async (projectId) => {
+    const agentId = "pcc-remote:context-fixture";
+    await window.claude.agents.save({
+      id: agentId, name: "Remote Context Fixture", engine: "acp", binary: "fixture-cc-remote",
+    });
+    const original = await window.claude.sessions.load(projectId, "playwright-session");
+    if (!original) throw new Error("Missing fixture session");
+    await window.claude.sessions.save({
+      ...original, id: "remote-context", agentId, title: "Remote context session",
+      contextUsage: { contextWindow: 200000, inputTokens: 80000, cacheReadTokens: 0, cacheCreationTokens: 0, outputTokens: 0 },
+    });
+  }, project.id);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const pi = page.getByRole("button", { name: "Playwright Session", exact: true });
+  const remote = page.getByRole("button", { name: "Remote context session", exact: true });
+  const gauge = page.locator("[data-context-gauge]");
+  const inspector = page.locator("[data-context-inspector]");
+  await page.locator('[data-sidebar-top-actions="true"]').getByRole("button", { name: "New Chat", exact: true }).click();
+  await page.locator('button[aria-haspopup="menu"]:has([data-pi-logo="official-badge"])').click();
+  await page.getByRole("menuitem", { name: "Remote Context Fixture" }).click();
+  await gauge.click();
+  await expect(inspector).toContainText("PCC Remote");
+  await expect(inspector).toContainText("No context usage reported yet");
+  await expect(inspector.locator("[data-context-cache-status]")).toHaveCount(0);
+  await pi.click();
+  await gauge.click();
+  await expect(inspector).toContainText("Pi context snapshots");
+  await expect(inspector).toContainText("32.0k");
+  await remote.click();
+  await gauge.click();
+  await expect(inspector).toContainText("PCC Remote");
+  await expect(inspector).not.toContainText(/\bPi\b/);
+  await expect(inspector).toContainText("40.0%");
+  await expect(inspector).toContainText("80.0k");
+  await expect(inspector).toContainText("120.0k");
+  await expect(inspector.getByRole("progressbar")).toHaveAttribute("aria-valuemax", "200000");
+  await expect(inspector.getByRole("tab")).toHaveCount(0);
+  await expect(inspector.getByRole("button", { name: "Compact context" })).toHaveCount(0);
+  await inspector.locator("[data-context-inspector-close]").click();
+  await gauge.hover();
+  await expect(page.getByRole("tooltip")).toContainText("PCC Remote");
+  await expect(page.getByRole("tooltip")).not.toContainText("Cache read");
+  await page.setViewportSize({ width: 1840, height: 850 });
+  await pi.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Open in Split View" }).click();
+  await expect(gauge).toHaveCount(2);
+  await page.locator('[data-context-gauge="pcc-remote"]').click();
+  await expect(inspector).toContainText("PCC Remote");
+  await expect(inspector).toContainText("40.0%");
+  await expect(page.locator('[data-context-gauge="pi"]')).toBeVisible();
+});

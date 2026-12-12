@@ -1,6 +1,8 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -78,9 +80,16 @@ type PanelPhase =
   | "connecting"
   | "connected";
 
-export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopPanelProps) {
+export function RemoteDesktopPanel(props: RemoteDesktopPanelProps) {
+  // Remount synchronously on profile changes. Never render a previous host's
+  // canvas or credentials under the new host, even for a single frame.
+  return <ProfileDesktopPanel key={props.profileId} {...props} />;
+}
+
+function ProfileDesktopPanel({ profileId, headerControls }: RemoteDesktopPanelProps) {
   const { t } = useTranslation("tools", { keyPrefix: "remoteDesktop" });
 
+  const generation = useRef(0);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const canvasHandleRef = useRef<RemoteDesktopCanvasHandle | null>(null);
   const activeSessionRef = useRef<PccRemoteDesktopSession | null>(null);
@@ -119,6 +128,7 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
   const [submittedRdpCreds, setSubmittedRdpCreds] = useState<RdpCredentials | null>(null);
 
   const stopActiveSession = useCallback(async () => {
+    generation.current++;
     const current = activeSessionRef.current;
     const nativeId = nativeRdpSessionIdRef.current;
     activeSessionRef.current = null;
@@ -126,6 +136,8 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
     setSession(null);
     setNativeRdpTunnel(null);
     setSubmittedRdpCreds(null);
+    setRdpPassword("");
+    setVncManualPassword("");
     setVncAuthPromptOpen(false);
     setDesktopTitle(null);
     if (current) {
@@ -145,11 +157,13 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
   }, []);
 
   const runProbe = useCallback(async (targetProfileId: string) => {
+    const request = ++generation.current;
     setPhase("probing");
     setErrorMessage(null);
     setManualInstallCmd(null);
     try {
       const res = await window.claude.pccRemote.probeDesktop(targetProfileId);
+      if (request !== generation.current) return;
       if (!res.ok) {
         setProbe(null);
         setErrorMessage(res.message || t(`errors.${res.error}`, { defaultValue: res.error }));
@@ -167,6 +181,7 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
       }
       setPhase("setup");
     } catch (err) {
+      if (request !== generation.current) return;
       reportError("PCC_REMOTE_DESKTOP_PROBE_ERR", err);
       setProbe(null);
       setErrorMessage(err instanceof Error ? err.message : t("errors.ssh_failed"));
@@ -174,56 +189,43 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
     }
   }, [t]);
 
-  // Probe whenever the active PCC Remote profile changes; tear down previous session.
-  useEffect(() => {
-    void stopActiveSession();
-    setProbe(null);
-    setErrorMessage(null);
-    setProvisionLogs("");
-    setManualInstallCmd(null);
-    setRdpPassword("");
-    setVncManualPassword("");
-    if (!profileId) {
-      setPhase("idle");
-      return;
-    }
-    void runProbe(profileId);
-  }, [profileId, runProbe, stopActiveSession]);
+  useLayoutEffect(() => {
+    return () => { void stopActiveSession(); };
+  }, [stopActiveSession]);
 
-  // Cleanup active tunnel & remote Xvfb on unmount.
+  const probeOnMount = useEffectEvent(runProbe);
   useEffect(() => {
-    return () => {
-      const current = activeSessionRef.current;
-      const nativeId = nativeRdpSessionIdRef.current;
-      activeSessionRef.current = null;
-      nativeRdpSessionIdRef.current = null;
-      if (current) {
-        void window.claude.pccRemote.stopDesktop(current.sessionId).catch(() => {
-          // Best-effort cleanup during unmount.
-        });
-      }
-      if (nativeId && nativeId !== current?.sessionId) {
-        void window.claude.pccRemote.stopDesktop(nativeId).catch(() => {
-          // Best-effort cleanup during unmount.
-        });
-      }
-    };
+    if (profileId) void probeOnMount(profileId);
+  }, [profileId]);
+
+  // A start can finish after unmount, disconnect or a newer operation. The
+  // caller still owns the returned session until it has been adopted.
+  const discardStaleSession = useCallback((request: number, sessionId?: string) => {
+    if (request === generation.current) return false;
+    if (sessionId) {
+      void window.claude.pccRemote.stopDesktop(sessionId).catch((err) => {
+        reportError("PCC_REMOTE_DESKTOP_STOP_ERR", err);
+      });
+    }
+    return true;
   }, []);
 
   // Listen for main-process tunnel exit status events.
   useEffect(() => {
     return window.claude.pccRemote.onDesktopStatus((event) => {
+      if (event.state !== "closed" && event.state !== "error") return;
+      if (nativeRdpSessionIdRef.current === event.sessionId) {
+        nativeRdpSessionIdRef.current = null;
+        setNativeRdpTunnel(null);
+        setErrorMessage(event.message || t("errors.tunnel_closed"));
+      }
       const current = activeSessionRef.current;
       if (!current || current.sessionId !== event.sessionId) return;
-      if (event.state === "closed" || event.state === "error") {
-        activeSessionRef.current = null;
-        setSession(null);
-        setSubmittedRdpCreds(null);
-        setErrorMessage(event.message || t("errors.tunnel_closed"));
-        setPhase("setup");
-      }
+      void stopActiveSession();
+      setErrorMessage(event.message || t("errors.tunnel_closed"));
+      setPhase("setup");
     });
-  }, [t]);
+  }, [stopActiveSession, t]);
 
   // Track native fullscreen changes on the panel container.
   useEffect(() => {
@@ -250,7 +252,8 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
 
   const handleStartLinux = useCallback(
     async (linuxMode: "existing-vnc" | "xvfb") => {
-      if (!profileId) return;
+      if (!profileId || provisioning || openingNativeRdp) return;
+      const request = ++generation.current;
       setPhase("starting");
       setErrorMessage(null);
       setVncAuthPromptOpen(false);
@@ -268,6 +271,7 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
           width: dims.width,
           height: dims.height,
         });
+        if (discardStaleSession(request, res.ok ? res.session.sessionId : undefined)) return;
         if (!res.ok) {
           setErrorMessage(res.message || t(`errors.${res.error}`, { defaultValue: res.error }));
           setPhase("setup");
@@ -278,23 +282,25 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
         setShowXvfbHint(res.session.mode === "xvfb");
         setPhase("connecting");
       } catch (err) {
+        if (request !== generation.current) return;
         reportError("PCC_REMOTE_DESKTOP_START_ERR", err);
         setErrorMessage(err instanceof Error ? err.message : t("errors.tunnel_failed"));
         setPhase("setup");
       }
     },
-    [profileId, resolution, selectedVncPort, t],
+    [discardStaleSession, openingNativeRdp, profileId, provisioning, resolution, selectedVncPort, t],
   );
 
   const handleStartWindowsRdp = useCallback(
     async (event: FormEvent) => {
       event.preventDefault();
-      if (!profileId) return;
+      if (!profileId || openingNativeRdp || provisioning) return;
       const trimmedUser = rdpUsername.trim();
       if (!trimmedUser) {
         setErrorMessage(t("windows.usernameRequired"));
         return;
       }
+      const request = ++generation.current;
       setPhase("starting");
       setErrorMessage(null);
       const dims = RESOLUTIONS[resolution];
@@ -306,6 +312,7 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
           width: dims.width,
           height: dims.height,
         });
+        if (discardStaleSession(request, res.ok ? res.session.sessionId : undefined)) return;
         if (!res.ok) {
           setErrorMessage(res.message || t(`errors.${res.error}`, { defaultValue: res.error }));
           setPhase("setup");
@@ -320,16 +327,18 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
         setSession(res.session);
         setPhase("connecting");
       } catch (err) {
+        if (request !== generation.current) return;
         reportError("PCC_REMOTE_DESKTOP_START_ERR", err);
         setErrorMessage(err instanceof Error ? err.message : t("errors.tunnel_failed"));
         setPhase("setup");
       }
     },
-    [profileId, rdpDomain, rdpPassword, rdpUsername, resolution, t],
+    [discardStaleSession, openingNativeRdp, profileId, provisioning, rdpDomain, rdpPassword, rdpUsername, resolution, t],
   );
 
   const handleProvisionLinux = useCallback(async () => {
-    if (!profileId || provisioning) return;
+    if (!profileId || provisioning || openingNativeRdp) return;
+    const request = ++generation.current;
     setProvisioning(true);
     setProvisionLogs("");
     setManualInstallCmd(null);
@@ -338,7 +347,7 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
     const runId = `rd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     const unsubscribe = window.claude.pccRemote.onDesktopProvisionProgress(
       (event: PccRemoteDesktopProvisionProgressEvent) => {
-        if (event.runId !== runId) return;
+        if (request !== generation.current || event.runId !== runId) return;
         if (event.chunk) {
           setProvisionLogs((prev) => `${prev}${event.chunk}`.slice(-6000));
         } else if (event.message) {
@@ -349,6 +358,7 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
 
     try {
       const res = await window.claude.pccRemote.provisionDesktop({ runId, profileId });
+      if (request !== generation.current) return;
       if (res.ok) {
         toast.success(t("linux.installSuccess"));
         await runProbe(profileId);
@@ -363,13 +373,14 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
         );
       }
     } catch (err) {
+      if (request !== generation.current) return;
       reportError("PCC_REMOTE_DESKTOP_PROVISION_ERR", err);
       setErrorMessage(err instanceof Error ? err.message : t("provisionErrors.install_failed"));
     } finally {
       unsubscribe();
       setProvisioning(false);
     }
-  }, [profileId, provisioning, runProbe, t]);
+  }, [openingNativeRdp, profileId, provisioning, runProbe, t]);
 
   const handleDisconnect = useCallback(async () => {
     await stopActiveSession();
@@ -440,6 +451,7 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
 
   const handleOpenNativeRdp = useCallback(async () => {
     if (!profileId || openingNativeRdp) return;
+    const request = ++generation.current;
     setOpeningNativeRdp(true);
     setErrorMessage(null);
     try {
@@ -451,6 +463,7 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
         ...(existingId ? { sessionId: existingId } : {}),
         ...(rdpUsername.trim() ? { username: rdpUsername.trim() } : {}),
       });
+      if (discardStaleSession(request, res.ok ? res.sessionId : undefined)) return;
       if (res.ok) {
         nativeRdpSessionIdRef.current = res.sessionId;
         setNativeRdpTunnel({ sessionId: res.sessionId, address: res.address });
@@ -463,12 +476,13 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
         );
       }
     } catch (err) {
+      if (request !== generation.current) return;
       reportError("PCC_REMOTE_NATIVE_RDP_ERR", err);
       setErrorMessage(err instanceof Error ? err.message : t("errors.tunnel_failed"));
     } finally {
       setOpeningNativeRdp(false);
     }
-  }, [openingNativeRdp, profileId, rdpUsername, t]);
+  }, [discardStaleSession, openingNativeRdp, profileId, rdpUsername, t]);
 
   const handleCanvasConnected = useCallback(() => {
     setPhase("connected");
@@ -592,7 +606,7 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
                       variant="ghost"
                       size="icon"
                       className="h-6 w-6"
-                      disabled={openingNativeRdp}
+                      disabled={openingNativeRdp || provisioning}
                       onClick={() => void handleOpenNativeRdp()}
                       aria-label={t("windows.openNativeRdp")}
                     >
@@ -817,6 +831,7 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
                   variant="ghost"
                   size="icon"
                   className="h-6 w-6 text-muted-foreground hover:text-foreground"
+                  disabled={provisioning || openingNativeRdp}
                   onClick={() => void runProbe(profileId)}
                   aria-label={t("actions.refresh")}
                 >
@@ -914,6 +929,7 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
                             type="button"
                             size="sm"
                             variant="ghost"
+                            disabled={provisioning || openingNativeRdp}
                             onClick={() => void runProbe(profileId)}
                           >
                             <RefreshCw className="me-1.5 h-3.5 w-3.5" />
@@ -990,7 +1006,7 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
                       </p>
 
                       <div className="flex flex-col gap-2">
-                        <Button type="submit" size="sm" className="w-full">
+                        <Button type="submit" size="sm" className="w-full" disabled={provisioning || openingNativeRdp}>
                           <PlugZap className="me-1.5 h-3.5 w-3.5" />
                           {t("windows.connectButton")}
                         </Button>
@@ -999,7 +1015,7 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
                           size="sm"
                           variant="outline"
                           className="w-full"
-                          disabled={openingNativeRdp}
+                          disabled={openingNativeRdp || provisioning}
                           onClick={() => void handleOpenNativeRdp()}
                         >
                           {openingNativeRdp ? (
@@ -1084,6 +1100,7 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
                         type="button"
                         size="sm"
                         className="w-full"
+                        disabled={provisioning || openingNativeRdp}
                         onClick={() => void handleStartLinux("existing-vnc")}
                       >
                         <PlugZap className="me-1.5 h-3.5 w-3.5" />
@@ -1151,6 +1168,7 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
                           size="sm"
                           variant={probe.linux.existingVncPorts.length > 0 ? "outline" : "default"}
                           className="w-full"
+                          disabled={openingNativeRdp || provisioning}
                           onClick={() => void handleStartLinux("xvfb")}
                         >
                           <TerminalSquare className="me-1.5 h-3.5 w-3.5" />
@@ -1167,7 +1185,7 @@ export function RemoteDesktopPanel({ profileId, headerControls }: RemoteDesktopP
                           type="button"
                           size="sm"
                           className="w-full"
-                          disabled={provisioning}
+                          disabled={provisioning || openingNativeRdp}
                           onClick={() => void handleProvisionLinux()}
                         >
                           {provisioning ? (

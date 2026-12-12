@@ -1,3 +1,4 @@
+import { buildSanitizedSshEnv } from "./pcc-remote-ssh-env";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -591,6 +592,7 @@ async function defaultExecSsh(params: {
 
   return new Promise<SshExecResult>((resolve) => {
     const child = spawn(command, args, {
+      env: buildSanitizedSshEnv(),
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
     });
@@ -678,10 +680,10 @@ async function defaultExecSshWithPassword(params: {
     return await new Promise<SshExecResult>((resolve) => {
       const child = spawn(command, args, {
         env: {
-          ...process.env,
+          ...buildSanitizedSshEnv(),
           SSH_ASKPASS: askpassPath,
           SSH_ASKPASS_REQUIRE: "force",
-          DISPLAY: process.env.DISPLAY || "pcc-remote:0",
+          DISPLAY: "pcc-remote:0",
           PCC_REMOTE_ASKPASS_SECRET: params.password,
         },
         stdio: ["pipe", "pipe", "pipe"],

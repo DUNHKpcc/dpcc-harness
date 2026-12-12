@@ -30,7 +30,7 @@ import type {
 } from "@shared/types/pcc-remote";
 import { readPccRemoteSettings, resolveFallbackHost } from "./pcc-remote-config";
 import { buildSshSpawnSpec, redactProvisionOutput } from "./pcc-remote-provision";
-import { buildSanitizedSshEnv } from "./pcc-remote-account";
+import { buildSanitizedSshEnv } from "./pcc-remote-ssh-env";
 import {
   createRdpCleanPathBridge,
   createVncTcpBridge,

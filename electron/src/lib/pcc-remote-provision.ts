@@ -41,14 +41,17 @@ export interface SshExecResult {
   spawnError?: string;
 }
 
-type SshExecFn = (params: {
+interface SshExecParams {
   sshCommand: string;
   host: string;
   remoteScript: string;
   stdin?: string;
   timeoutMs: number;
   onChunk?: (chunk: string) => void;
-}) => Promise<SshExecResult>;
+  verifyShell?: () => Promise<boolean>;
+}
+
+type SshExecFn = (params: SshExecParams) => Promise<SshExecResult>;
 
 type SshPasswordExecFn = (params: {
   sshCommand: string;
@@ -374,59 +377,98 @@ export const WINDOWS_WSL_ENABLE_COMMAND =
 export const WINDOWS_WSL_DISTRO_INSTALL_COMMAND =
   "wsl --set-default-version 1; wsl --install -d Ubuntu";
 
-export const WINDOWS_SET_OPENSSH_WSL_SHELL_MANUAL_COMMAND =
-  "New-ItemProperty -Path 'HKLM:\\SOFTWARE\\OpenSSH' -Name 'DefaultShell' -Value \"$env:WINDIR\\System32\\bash.exe\" -PropertyType String -Force; Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\OpenSSH' -Name 'DefaultShellCommandOption' -ErrorAction SilentlyContinue";
+// Encode PowerShell source so both cmd.exe and PowerShell login shells
+// pass the same script through without expanding its variables first.
+export const WINDOWS_WSL_PROVISION_PROBE_COMMAND = encodedPowerShell(String.raw`
+$ErrorActionPreference = 'SilentlyContinue'
+$principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+$isAdmin = [int]$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+$wslExe = Test-Path (Join-Path $env:WINDIR 'System32\wsl.exe')
+$bashExe = Test-Path (Join-Path $env:WINDIR 'System32\bash.exe')
+$feature = Get-WindowsOptionalFeature -Online -FeatureName Microsoft-Windows-Subsystem-Linux
+$enabled = $feature.State -eq 'Enabled'
+$distros = @()
+$ready = 0
+if ($wslExe -and ($enabled -or !$isAdmin)) {
+  $raw = (& wsl.exe -l -q 2>$null | Out-String) -replace [char]0,''
+  if ($LASTEXITCODE -eq 0) {
+    $distros = @($raw -split '\r?\n' | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^[A-Za-z0-9._-]{1,64}$' })
+  }
+  if ($distros.Count -gt 0) {
+    $enabled = $true
+    $check = (& wsl.exe -e sh -c 'echo PCC_WSL_OK' 2>$null | Out-String)
+    if ($LASTEXITCODE -eq 0 -and $check -match 'PCC_WSL_OK') { $ready = 1 }
+  }
+}
+Write-Output ('PCC_WIN_OS=' + $env:OS)
+Write-Output ('PCC_WIN_HOST=' + $env:COMPUTERNAME)
+Write-Output ('PCC_WIN_ADMIN=' + $isAdmin)
+Write-Output ('PCC_BASH_EXE=' + [int]$bashExe)
+Write-Output ('PCC_WSL_FEATURE=' + [int]$enabled)
+Write-Output ('PCC_WSL_DISTROS=' + ($distros -join ','))
+Write-Output ('PCC_WSL_READY=' + $ready)
+`);
 
-export const WINDOWS_WSL_PROVISION_PROBE_COMMAND = [
-  "powershell",
-  "-NoProfile",
-  "-NonInteractive",
-  "-Command",
-  "\"$ErrorActionPreference='SilentlyContinue';"
-    + "$isAdmin=[int]([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator);"
-    + "$wslExe=[int](Test-Path (Join-Path $env:WINDIR 'System32\\wsl.exe'));"
-    + "$bashExe=[int](Test-Path (Join-Path $env:WINDIR 'System32\\bash.exe'));"
-    + "$feat=0;try{$f=Get-WindowsOptionalFeature -Online -FeatureName Microsoft-Windows-Subsystem-Linux;if($f.State -eq 'Enabled'){$feat=1}}catch{$feat=0};"
-    + "$distros=@();$ready=0;"
-    + "if($wslExe -eq 1 -and $feat -eq 1){"
-    + "$raw=(& wsl.exe -l -q 2>$null | Out-String) -replace [char]0,'';"
-    + "if($LASTEXITCODE -eq 0){$distros=@($raw -split '\\r?\\n' | ForEach-Object {$_.Trim()} | Where-Object {$_ -match '^[A-Za-z0-9._-]{1,64}$'})};"
-    + "if($distros.Count -gt 0){$chk=(& wsl.exe -e sh -c 'echo PCC_WSL_OK' 2>$null | Out-String);if($chk -match 'PCC_WSL_OK'){$ready=1}}};"
-    + "$shell=(Get-ItemProperty -Path 'HKLM:\\SOFTWARE\\OpenSSH' -Name DefaultShell).DefaultShell;"
-    + "Write-Output ('PCC_WIN_OS=' + $env:OS);"
-    + "Write-Output ('PCC_WIN_HOST=' + $env:COMPUTERNAME);"
-    + "Write-Output ('PCC_WIN_ADMIN=' + $isAdmin);"
-    + "Write-Output ('PCC_WSL_EXE=' + $wslExe);"
-    + "Write-Output ('PCC_BASH_EXE=' + $bashExe);"
-    + "Write-Output ('PCC_WSL_FEATURE=' + $feat);"
-    + "Write-Output ('PCC_WSL_DISTROS=' + ($distros -join ','));"
-    + "Write-Output ('PCC_WSL_READY=' + $ready);"
-    + "Write-Output ('PCC_SSH_SHELL=' + $shell)\"",
-].join(" ");
+// Keep the original Windows SSH session open until a *new* login confirms
+// Linux. EOF, negative acknowledgement and verification timeout roll back.
+export const WINDOWS_WSL_SWITCH_SCRIPT = String.raw`
+$ErrorActionPreference = 'Stop'
+$bash = Join-Path $env:WINDIR 'System32\bash.exe'
+if (!(Test-Path $bash)) { throw 'WSL bash.exe missing' }
+$lock = [Threading.Mutex]::new($false, 'Global\PccRemoteOpenSshSwitch')
+if (!$lock.WaitOne(0)) { throw 'Another SSH shell change is in progress' }
+try {
+  $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SOFTWARE\OpenSSH', $true)
+  if (!$key) { throw 'OpenSSH registry key missing' }
+  $saved = @{}
+  foreach ($name in @('DefaultShell','DefaultShellCommandOption')) {
+    if ($key.GetValueNames() -contains $name) {
+      $saved[$name] = @{ Kind = $key.GetValueKind($name); Value = $key.GetValue($name, $null, 'DoNotExpandEnvironmentNames') }
+    }
+  }
+  $backup = Join-Path $env:LOCALAPPDATA ('PccRemote-OpenSSH-' + [guid]::NewGuid() + '.clixml')
+  $saved | Export-Clixml -Path $backup -NoClobber
+  $commit = $false
+  try {
+    $key.SetValue('DefaultShell', $bash, 'String')
+    $key.DeleteValue('DefaultShellCommandOption', $false)
+    [Console]::Out.WriteLine('PCC_WSL_PENDING')
+    [Console]::Out.Flush()
+    $ack = [byte[]]::new(1)
+    $inputStream = [Console]::OpenStandardInput()
+    $read = $inputStream.ReadAsync($ack, 0, 1)
+    $commit = $read.Wait(40000) -and $read.Result -eq 1 -and $ack[0] -eq 89
+  } finally {
+    if (!$commit) {
+      foreach ($name in @('DefaultShell','DefaultShellCommandOption')) {
+        if ($saved.ContainsKey($name)) {
+          $key.SetValue($name, $saved[$name].Value, $saved[$name].Kind)
+        } else {
+          $key.DeleteValue($name, $false)
+        }
+      }
+      [Console]::Out.WriteLine('PCC_WSL_RESTORED')
+    }
+  }
+  if ($commit) { [Console]::Out.WriteLine('PCC_WSL_COMMITTED') }
+} finally {
+  if ($key) { $key.Dispose() }
+  $lock.ReleaseMutex()
+  $lock.Dispose()
+}
+`;
 
-export const WINDOWS_SET_OPENSSH_WSL_SHELL_COMMAND = [
-  "powershell",
-  "-NoProfile",
-  "-NonInteractive",
-  "-Command",
-  "\"$ErrorActionPreference='Stop';"
-    + "$bashPath=Join-Path $env:WINDIR 'System32\\bash.exe';"
-    + "if(-not (Test-Path $bashPath)){throw 'WSL bash.exe not found'};"
-    + "New-Item -Path 'HKLM:\\SOFTWARE\\OpenSSH' -Force | Out-Null;"
-    + "New-ItemProperty -Path 'HKLM:\\SOFTWARE\\OpenSSH' -Name 'DefaultShell' -Value $bashPath -PropertyType String -Force | Out-Null;"
-    + "Remove-ItemProperty -Path 'HKLM:\\SOFTWARE\\OpenSSH' -Name 'DefaultShellCommandOption' -ErrorAction SilentlyContinue;"
-    + "Write-Output 'PCC_WIN_OPENSSH_WSL_SET=1'\"",
-].join(" ");
+function encodedPowerShell(script: string): string {
+  return `powershell.exe -NoProfile -NonInteractive -EncodedCommand ${Buffer.from(script, "utf16le").toString("base64")}`;
+}
 
 export interface WindowsWslProvisionProbe {
   hostname: string | null;
   isAdmin: boolean;
-  hasWslExe: boolean;
   hasBashExe: boolean;
   wslFeatureEnabled: boolean;
   distros: string[];
   wslReady: boolean;
-  sshShell: string | null;
 }
 
 export function parseWindowsWslProvisionProbe(stdout: string): WindowsWslProvisionProbe | null {
@@ -439,12 +481,10 @@ export function parseWindowsWslProvisionProbe(stdout: string): WindowsWslProvisi
   return {
     hostname: vars.PCC_WIN_HOST?.trim() || null,
     isAdmin: vars.PCC_WIN_ADMIN === "1",
-    hasWslExe: vars.PCC_WSL_EXE === "1",
     hasBashExe: vars.PCC_BASH_EXE === "1",
     wslFeatureEnabled: vars.PCC_WSL_FEATURE === "1",
     distros,
     wslReady: vars.PCC_WSL_READY === "1",
-    sshShell: vars.PCC_SSH_SHELL?.trim() || null,
   };
 }
 
@@ -580,14 +620,7 @@ print("Updated ~/.claude/settings.json (via python3, mode 0600)")
   "fi",
 ].join("\n");
 
-async function defaultExecSsh(params: {
-  sshCommand: string;
-  host: string;
-  remoteScript: string;
-  stdin?: string;
-  timeoutMs: number;
-  onChunk?: (chunk: string) => void;
-}): Promise<SshExecResult> {
+async function defaultExecSsh(params: SshExecParams): Promise<SshExecResult> {
   const { command, args } = buildSshSpawnSpec(params.sshCommand, params.host, params.remoteScript);
 
   return new Promise<SshExecResult>((resolve) => {
@@ -614,9 +647,17 @@ async function defaultExecSsh(params: {
       resolve(result);
     };
 
+    let verifying = false;
     child.stdout?.on("data", (buf: Buffer) => {
       const text = buf.toString("utf8");
       stdout += text;
+      if (params.verifyShell && !verifying && /^PCC_WSL_PENDING\r?$/m.test(stdout)) {
+        verifying = true;
+        void params.verifyShell().then(
+          (ok) => child.stdin.end(ok ? "Y" : "N"),
+          () => child.stdin.end("N"),
+        );
+      }
       params.onChunk?.(text);
     });
 
@@ -634,10 +675,10 @@ async function defaultExecSsh(params: {
       finish({ code, stdout, stderr, timedOut });
     });
 
-    if (params.stdin !== undefined) {
-      child.stdin?.write(params.stdin);
-    }
-    child.stdin?.end();
+    child.stdin.on("error", () => {
+      // An SSH disconnect before acknowledgement is handled by close.
+    });
+    if (!params.verifyShell) child.stdin.end(params.stdin);
   });
 }
 
@@ -758,6 +799,7 @@ export async function runPccRemoteProvision(
   options?: {
     onProgress?: (event: PccRemoteProvisionProgressEvent) => void;
     execSsh?: SshExecFn;
+    confirmShellChange?: (host: string) => Promise<boolean>;
     execSshWithPassword?: SshPasswordExecFn;
     ensurePubKey?: (sshCommand: string) => Promise<{ publicKey: string; keyPath: string; generated: boolean }>;
     runDoctor?: (req: PccRemoteDoctorRequest) => Promise<PccRemoteDoctorResult>;
@@ -937,7 +979,7 @@ export async function runPccRemoteProvision(
   }
 
   // If SSH connected but POSIX probe failed (e.g. Windows OpenSSH cmd.exe/PowerShell),
-  // inspect Windows + WSL and automatically bridge OpenSSH DefaultShell to WSL when ready.
+  // inspect Windows + WSL and require confirmation before changing the machine shell.
   if (isLikelyWindowsShellFailure(probe)) {
     const winProbeRes = await execSsh({
       sshCommand: req.sshCommand,
@@ -945,7 +987,7 @@ export async function runPccRemoteProvision(
       remoteScript: WINDOWS_WSL_PROVISION_PROBE_COMMAND,
       timeoutMs: SSH_PROBE_TIMEOUT_MS,
     });
-    const winInfo = !winProbeRes.timedOut && !winProbeRes.spawnError
+    const winInfo = winProbeRes.code === 0 && !winProbeRes.timedOut && !winProbeRes.spawnError
       ? parseWindowsWslProvisionProbe(winProbeRes.stdout)
       : null;
 
@@ -989,49 +1031,39 @@ export async function runPccRemoteProvision(
       }
 
       if (!winInfo.isAdmin) {
-        return fail(
-          "ssh",
-          "windows_wsl_admin_required",
-          `WSL (${winInfo.distros[0]}) is ready on ${hostLabel}, but switching Windows OpenSSH DefaultShell to WSL requires Administrator privileges. Run the PowerShell command as Administrator, then retry.`,
-          null,
-          WINDOWS_SET_OPENSSH_WSL_SHELL_MANUAL_COMMAND,
-        );
+        return fail("ssh", "windows_wsl_admin_required", "Use an administrator SSH account to configure the Windows OpenSSH shell.");
       }
 
-      emit(
-        "ssh",
-        "running",
-        `Configuring Windows OpenSSH DefaultShell -> WSL (${winInfo.distros[0]})...`,
-        `Setting HKLM:\\SOFTWARE\\OpenSSH\\DefaultShell to WSL bash.exe for distro ${winInfo.distros[0]}...\n`,
-      );
+      if (!await options?.confirmShellChange?.(effectiveHost)) {
+        return fail("ssh", "windows_wsl_cancelled", "OpenSSH default shell change cancelled.");
+      }
 
+      emit("ssh", "running", "Verifying a new SSH login inside WSL...");
+      let verified = false;
       const switchRes = await execSsh({
         sshCommand: req.sshCommand,
         host: effectiveHost,
-        remoteScript: WINDOWS_SET_OPENSSH_WSL_SHELL_COMMAND,
-        timeoutMs: SSH_PROBE_TIMEOUT_MS,
+        remoteScript: encodedPowerShell(WINDOWS_WSL_SWITCH_SCRIPT),
+        timeoutMs: 65_000,
+        verifyShell: async () => {
+          probe = await execSsh({
+            sshCommand: req.sshCommand,
+            host: effectiveHost,
+            remoteScript: REMOTE_SSH_PROBE_SCRIPT,
+            timeoutMs: SSH_PROBE_TIMEOUT_MS,
+          });
+          verified = probe.code === 0 && !probe.timedOut && !probe.spawnError
+            && parseKeyValueLines(probe.stdout).PCC_OS === "Linux";
+          return verified;
+        },
       });
 
-      if (switchRes.timedOut || switchRes.spawnError || switchRes.code !== 0 || !switchRes.stdout.includes("PCC_WIN_OPENSSH_WSL_SET=1")) {
-        const detail = [switchRes.spawnError, switchRes.stderr, switchRes.stdout].filter(Boolean).join("\n").trim();
-        return fail(
-          "ssh",
-          "windows_wsl_admin_required",
-          detail || `Failed to switch Windows OpenSSH DefaultShell to WSL on ${hostLabel}.`,
-          null,
-          WINDOWS_SET_OPENSSH_WSL_SHELL_MANUAL_COMMAND,
-        );
-      }
-
-      emit("ssh", "running", "Verifying SSH session inside WSL...");
-      probe = await execSsh({
-        sshCommand: req.sshCommand,
-        host: effectiveHost,
-        remoteScript: REMOTE_SSH_PROBE_SCRIPT,
-        timeoutMs: SSH_PROBE_TIMEOUT_MS,
-      });
-      if (probe.timedOut) {
-        return fail("ssh", "timeout", `SSH probe inside WSL on ${effectiveHost} timed out.`);
+      if (!verified || switchRes.code !== 0 || switchRes.timedOut || switchRes.spawnError
+        || !/^PCC_WSL_COMMITTED\r?$/m.test(switchRes.stdout)) {
+        const restored = /^PCC_WSL_RESTORED\r?$/m.test(switchRes.stdout);
+        return fail("ssh", "windows_wsl_switch_failed", restored
+          ? "SSH verification failed. Original Windows OpenSSH shell restored."
+          : "OpenSSH change unconfirmed. Check the server console and the PccRemote-OpenSSH-*.clixml backup in %LOCALAPPDATA%.");
       }
     }
   }

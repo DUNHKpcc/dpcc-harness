@@ -1,4 +1,4 @@
-import { BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import {
   getPccRemoteStatus,
   listSshConfigHosts,
@@ -54,6 +54,23 @@ export function register(getMainWindow: () => BrowserWindow | null): void {
 
   ipcMain.handle("pcc-remote:provision", async (_event, request: unknown) => {
     return runPccRemoteProvision(request, {
+      confirmShellChange: async (host) => {
+        const win = getMainWindow();
+        if (!win || win.isDestroyed()) return false;
+        const zh = app.getLocale().toLowerCase().startsWith("zh");
+        const { response } = await dialog.showMessageBox(win, {
+          type: "warning",
+          message: zh ? `将 ${host} 的 OpenSSH 默认 Shell 切换到 WSL？`
+            : `Switch the OpenSSH default shell on ${host} to WSL?`,
+          detail: zh
+            ? "此操作影响所有 SSH 用户和自动化任务。将备份原设置并验证新连接，验证失败时尝试恢复。请确保仍可从 Windows 控制台登录。"
+            : "This affects all SSH users and automation. The previous settings will be backed up and restored if the new login fails verification. Keep Windows console access available.",
+          buttons: zh ? ["取消", "切换并验证"] : ["Cancel", "Switch and verify"],
+          defaultId: 0,
+          cancelId: 0,
+        });
+        return response === 1;
+      },
       onProgress: (progress) => {
         safeSend(getMainWindow, "pcc-remote:provision-progress", progress);
       },

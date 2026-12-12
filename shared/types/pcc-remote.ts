@@ -203,6 +203,8 @@ export type PccRemoteProvisionErrorCode =
   | "configure_failed"
   | "windows_wsl_required"
   | "windows_wsl_distro_missing"
+  | "windows_wsl_cancelled"
+  | "windows_wsl_switch_failed"
   | "windows_wsl_admin_required";
 
 export interface PccRemoteProvisionResult {

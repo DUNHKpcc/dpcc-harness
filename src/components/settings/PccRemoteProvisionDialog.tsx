@@ -527,7 +527,7 @@ export const PccRemoteProvisionDialog = memo(function PccRemoteProvisionDialog({
                   ref={logBoxRef}
                   className="max-h-36 overflow-auto whitespace-pre-wrap wrap-break-word rounded bg-background/80 p-2.5 font-mono text-[10.5px] text-foreground/80 ring-1 ring-foreground/[0.05]"
                 >
-                  {logs || result?.output}
+                  {result?.output || logs}
                 </pre>
               )}
 

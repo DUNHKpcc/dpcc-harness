@@ -559,6 +559,13 @@
       "showOlder": "显示更早版本",
       "showLess": "收起早期版本",
       "entries": {
+        "v3_2_0": {
+          "title": "内置远端桌面、Windows WSL 引导与上下文用量精准展示",
+          "remoteDesktop": "在聊天工具栏新增内置远端桌面面板，通过 SSH 隧道直连远端画面：支持 Windows 内嵌与原生 RDP、Linux 已有 VNC 会话及按需虚拟桌面（含一键安装依赖、快捷启动终端/浏览器及实时卡片预览）。",
+          "remoteWslProvisioning": "PCC Remote 部署支持检测原生 Windows 主机，提供开启 WSL 与安装 Linux 发行版的引导提示，并在切换默认 OpenSSH Shell 前请求用户确认。",
+          "remoteCardsAndContext": "将 PCC Remote 的账户与主机性能卡片拆分为独立视图，并在上下文查看器中准确区分展示 PCC Remote 与 ACP 代理上报的上下文用量。",
+          "remoteDesktopReliability": "修复了 VNC 密码提交、切换配置残留旧桌面会话、原生 RDP 启动失败未释放隧道、WSL 下 X11 会话隔离及 SSH 环境净化等稳定性问题。"
+        },
         "v3_1_0": {
           "title": "PCC Remote 远程转发、问题导航与消息删除",
           "pccRemote": "新增基于 SSH 的 PCC Remote，支持多主机配置、引导部署与诊断、真实进程转发（模型与登录态留在远端，文件与本地工具留在本机），并在输入框中提供原生 Claude 模型菜单。",

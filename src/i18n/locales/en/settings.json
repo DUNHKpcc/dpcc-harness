@@ -559,6 +559,13 @@
       "showOlder": "Show older releases",
       "showLess": "Hide older releases",
       "entries": {
+        "v3_2_0": {
+          "title": "Built-in Remote Desktop, Windows WSL setup & context accuracy",
+          "remoteDesktop": "Open a built-in Remote Desktop panel directly from the chat toolbar over your SSH tunnel—supporting embedded or native Windows RDP, existing Linux VNC sessions, and on-demand virtual Linux desktops with quick app launchers and live card previews.",
+          "remoteWslProvisioning": "PCC Remote setup now detects native Windows hosts, guides you through enabling WSL and installing a Linux distribution, and confirms before switching the default OpenSSH shell.",
+          "remoteCardsAndContext": "Separated PCC Remote account and host performance cards for clearer inspection, and updated the context inspector to display accurate usage reported by PCC Remote and ACP agents without mixing in Pi snapshots.",
+          "remoteDesktopReliability": "Improved VNC password submission, stale session cleanup when switching profiles, SSH tunnel cleanup on native RDP launch failures, X11 session isolation on WSL, and SSH environment sanitization."
+        },
         "v3_1_0": {
           "title": "PCC Remote over SSH, question navigation and message deletion",
           "pccRemote": "Connect to remote Claude Code hosts over SSH with saved profiles, guided setup and diagnostics, real process forwarding that keeps workspace files and local tools on your machine, and native Claude model menus in the composer.",

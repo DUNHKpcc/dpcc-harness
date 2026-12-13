@@ -20,6 +20,12 @@ function release(version: string, date: string, changeKeys: readonly string[]): 
 
 /** Bundled release history, newest first, so settings remain useful offline. */
 export const RELEASE_HISTORY: readonly ReleaseHistoryEntry[] = [
+  release("3.2.0", "2026-12-13", [
+    "remoteDesktop",
+    "remoteWslProvisioning",
+    "remoteCardsAndContext",
+    "remoteDesktopReliability",
+  ]),
   release("3.1.0", "2026-12-10", [
     "pccRemote",
     "pccRemoteTelemetry",

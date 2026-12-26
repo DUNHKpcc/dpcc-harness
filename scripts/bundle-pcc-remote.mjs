@@ -1,5 +1,5 @@
 /**
- * Stage the standalone cc-remote binary into build/pcc-remote/<platform>-<arch>/
+ * Stage the standalone cc-remote binary and its notices into build/pcc-remote/<platform>-<arch>/
  * so electron-builder bundles only the matching target binary into extraResources.
  *
  * Usage:
@@ -11,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { revision, stageNotices } from "./lib/pcc-remote-notices.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const VENDOR_DIR = path.join(ROOT, "vendor", "cc-remote");
@@ -52,6 +53,14 @@ function main() {
     process.exit(1);
   }
 
+  // Do not attach the pinned release attribution to a different checkout.
+  if (fs.existsSync(path.join(VENDOR_DIR, ".git")) || process.env.PCC_REQUIRE_BUNDLED_REMOTE === "1") {
+    const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: VENDOR_DIR, encoding: "utf8" });
+    if (head.status !== 0 || head.stdout.trim() !== revision) {
+      throw new Error(`Expected vendor/cc-remote at ${revision}. Review the notices before changing the pin.`);
+    }
+  }
+
   const distCandidate = path.join(VENDOR_DIR, "dist", target.distFile);
   const altDistCandidate = path.join(VENDOR_DIR, "dist", target.distFile.replace(/\.exe$/, ""));
 
@@ -79,6 +88,7 @@ function main() {
   const outDir = path.join(OUTPUT_ROOT, key);
   const outPath = path.join(outDir, target.outFile);
   fs.mkdirSync(outDir, { recursive: true });
+  stageNotices(outDir);
   fs.copyFileSync(sourcePath, outPath);
   if (platform !== "win32") {
     fs.chmodSync(outPath, 0o755);

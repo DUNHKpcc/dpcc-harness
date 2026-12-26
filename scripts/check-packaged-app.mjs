@@ -11,6 +11,7 @@ const {
   normalizeAsarEntry,
   toAsarLookupEntry,
 } = require("./lib/asar-entry-path.js");
+const { checkPccRemote } = require("./lib/pcc-remote-notices.js");
 const packageJson = require("../package.json");
 const [targetArgument] = process.argv.slice(2).filter((argument) => argument !== "--");
 const targetPath = path.resolve(targetArgument ?? "");
@@ -360,6 +361,7 @@ if (asarPaths.length === 0) {
 
 const packagedApps = asarPaths.map((asarPath) => {
   const inspected = assertPackagedRenderer(asarPath);
+  checkPccRemote(path.dirname(asarPath), platformForAppRoot(appRootForAsar(asarPath)));
   return {
     ...inspected,
     appRoot: appRootForAsar(asarPath),

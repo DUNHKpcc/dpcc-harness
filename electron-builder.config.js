@@ -1,5 +1,6 @@
 const path = require("path");
 const fs = require("fs");
+const { checkPccRemote } = require("./scripts/lib/pcc-remote-notices.js");
 
 // --- afterPack: strip bloat from the asar archive ---
 // electron-builder v26 has a bug where the `files` config (negation-only,
@@ -189,6 +190,12 @@ async function afterPackHook(context) {
 
   stripForeignPortableGitResources(resourcesDir, context);
   stripForeignPccRemoteResources(resourcesDir, context);
+  const target = pccRemoteTargetForBuild(context.electronPlatformName, context.arch);
+  if (target) {
+    const required = process.env.PCC_REQUIRE_BUNDLED_REMOTE === "1"
+      || fs.existsSync(path.join(__dirname, "build", "pcc-remote", target));
+    checkPccRemote(resourcesDir, target.split("-")[0], required ? target : undefined);
+  }
   const unpackedRoot = path.join(resourcesDir, "app.asar.unpacked");
 
   const asarPath = path.join(resourcesDir, "app.asar");

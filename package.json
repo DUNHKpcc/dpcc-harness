@@ -50,7 +50,7 @@
     "dist:win:store": "pnpm build && node scripts/bundle-portable-git.js --platform win32 --arch x64 && electron-builder --win appx --x64 --config electron-builder.config.js --publish never",
     "dist:linux": "pnpm build && electron-builder --linux --config electron-builder.config.js",
     "postinstall": "node -e \"require('child_process').execSync('electron-rebuild'+(process.platform==='darwin'?'':' --ignore electron-liquid-glass'),{stdio:'inherit'})\"",
-    "test": "vitest run --config vitest.config.electron.ts && pnpm test:agent-workflow",
+    "test": "vitest run --config vitest.config.electron.ts && pnpm test:agent-workflow && node --test scripts/bundle-pcc-remote.test.mjs",
     "test:watch": "vitest --config vitest.config.electron.ts",
     "test:agent-workflow": "node --test scripts/agent-workflow/workflow.test.mjs",
     "test:pi-integration": "node scripts/test-pi-acp-integration.mjs && pnpm exec vitest run --config vitest.config.electron.ts src/lib/engine/__tests__/pi-acp-child.integration.test.ts && node scripts/test-pi-native-integration.mjs",

@@ -154,7 +154,7 @@ PccAgent 的 live session 统一通过 ACP 调用：
 | Agent | 协议 | 要求 |
 |--------|----------|--------------|
 | **Pi** | Agent Client Protocol | PccAgent 随包提供的离线 runtime，以及可用的模型/凭据 |
-| **PCC Remote** | Agent Client Protocol (over SSH) | 随包或自定义 `cc-remote`，以及可通过 SSH 免密连接且已登录 Claude Code（`>= 2.1.248`）的远端主机 |
+| **PCC Remote** | Agent Client Protocol (over SSH) | 随包或自定义 [`cc-remote`](https://github.com/AkaraChen/cc-remote)，以及可通过 SSH 免密连接且已登录 Claude Code（`>= 2.1.248`）的远端主机 |
 | **Custom ACP agents** | Agent Client Protocol | 按 agent 定义提供命令和依赖 |
 
 内置 Pi 固定使用安装包内锁定版本的 `pi` 与 `pi-acp`，不调用系统 PATH 中的同名命令，也不会在首次运行时下载 runtime。本地模式仍会读取用户已有的 Pi 配置与 provider 凭据。若需要运行用户自行安装的 Pi executable，请使用不同 Agent ID 手动添加 custom ACP Agent；它与受保护的内置 Pi 相互独立。其他 ACP agent 可在应用内从 [ACP Agent Registry](https://agentclientprotocol.com/get-started/registry) 安装，或手动配置。
@@ -179,7 +179,7 @@ PccAgent 的 live session 统一通过 ACP 调用：
 
 ### PCC Remote（SSH 真实进程转发）
 
-PCC Remote 通过随包或自定义的 `cc-remote` 与 SSH 直接驱动远端主机上已登录的真实 `claude` 进程，以标准 ACP 协议桥接会话：模型、登录态与订阅完全留在远端主机，文件读写、Shell 命令与本地 MCP 工具在本机工作区运行，并在界面展示远端主机性能、订阅配额与日活统计。
+PCC Remote 通过随包或自定义的 [`cc-remote`](https://github.com/AkaraChen/cc-remote) 与 SSH 直接驱动远端主机上已登录的真实 `claude` 进程，以标准 ACP 协议桥接会话：模型、登录态与订阅完全留在远端主机，文件读写、Shell 命令与本地 MCP 工具在本机工作区运行，并在界面展示远端主机性能、订阅配额与日活统计。
 
 **硬性架构与合规门槛（严格对标 Claude 防封标准）：**
 
@@ -226,7 +226,9 @@ pnpm install              # 安装项目依赖
 pnpm dev                  # 启动 Vite + Electron main watch + Electron 开发版
 ```
 
-`pnpm dev` 启动 Vite、Electron main watch 和 Electron。开发态与安装包都使用仓库锁定的 bundled Pi runtime，不读取系统 PATH 中的同名命令，也不会在首次运行时下载 runtime。可用 `pnpm pi:runtime:check` 检查 Pi、`pi-acp`、MCP adapter、Electron host、版本锁定和离线策略；若需准备本机打包用的 `cc-remote` 二进制，可运行 `pnpm bundle:pcc-remote`。
+`pnpm dev` 启动 Vite、Electron main watch 和 Electron。开发态与安装包都使用仓库锁定的 bundled Pi runtime，不读取系统 PATH 中的同名命令，也不会在首次运行时下载 runtime。可用 `pnpm pi:runtime:check` 检查 Pi、`pi-acp`、MCP adapter、Electron host、版本锁定和离线策略。
+
+若需准备本机打包用的 [`cc-remote`](https://github.com/AkaraChen/cc-remote) 二进制，请将[发布构建锁定的源码](https://github.com/AkaraChen/cc-remote/tree/063f81524e84b7ad40a203d4c7da6f92fcfd2e41)检出到 `vendor/cc-remote`，在该目录运行 `bun install --frozen-lockfile`，再回到仓库根目录运行 `pnpm bundle:pcc-remote`。
 
 ### 测试与门禁
 
@@ -270,6 +272,8 @@ pnpm dist:win      # Windows NSIS 安装程序 (x64，自动 stage portable git 
 pnpm dist:linux    # Linux AppImage + deb
 ```
 
+发布构建会为 macOS arm64、Windows x64 和 Linux x64 / arm64 打包 PCC Remote。可在应用资源目录的 `pcc-remote/<平台>-<架构>/` 下查看二进制文件、`THIRD_PARTY_NOTICES.md` 和 `LICENSE`。运行 `pnpm package:smoke -- <解包目录>` 可检查随包文件。
+
 ---
 
 ## 贡献
@@ -283,7 +287,10 @@ pnpm dist:linux    # Linux AppImage + deb
 
 ## 许可证
 
-MIT
+PccAgent 采用 [MIT 许可证](LICENSE)。随包分发的第三方组件保留各自的版权和许可证。
+
+- PCC Remote 使用 AkaraChen 开发的 [`cc-remote`](https://github.com/AkaraChen/cc-remote)。包含该组件的安装包会在二进制文件旁提供[第三方声明](build/cc-remote/THIRD_PARTY_NOTICES.md)和 [MIT 许可证全文](build/cc-remote/LICENSE)。
+- 内置 Pi 及其适配器的来源和许可证见 [Pi Runtime 第三方声明](build/pi-runtime/THIRD_PARTY_NOTICES.md)。
 
 ---
 

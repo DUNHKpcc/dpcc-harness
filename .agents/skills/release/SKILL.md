@@ -9,26 +9,9 @@ Run the full release pipeline. Bump type is passed as `$ARGUMENTS` (major, minor
 
 ## Step 1: Pre-flight Checks
 
-Run these commands and **read every line of output**:
-
-```bash
-git status
-git diff --cached --stat
-git diff --cached
-```
-
-If the diff is too large to read in one shot, read it in chunks (e.g., per-directory or line ranges). **You must read the entire diff before proceeding.**
-
-Review for:
-- Test files, scratch files, temp files, debug artifacts (e.g., `test-*.ts`, `scratch.*`, `*.tmp`, `random-*.md`)
-- Files that shouldn't be committed (`.env`, credentials, large binaries)
-
-If you find any:
-- Unstage or remove them
-- Tell the user what you removed
-
-If there are no staged changes but unstaged changes exist, ask the user if they want to stage anything first.
-If the working tree is completely clean (nothing to release), tell the user and stop.
+Inspect the staged diff and the changes since the previous release.
+Preserve unrelated work and never stage credentials, logs, or local artifacts.
+Only publish when the user has authorized a release.
 
 ## Step 2: Version Bump
 
@@ -61,7 +44,7 @@ packaging contracts together.
 
 ### Apply changes
 
-1. Edit `package.json` to set the new version number
+1. Update `package.json` version and `shared/contracts/docs-assets.json` appVersion together.
 2. Update the bundled offline release history before committing or tagging. This is a required release gate:
    - Add the new version as the first entry in `src/lib/release-history.ts`
    - Use the release date in `YYYY-MM-DD` format
@@ -77,7 +60,7 @@ packaging contracts together.
    The test must confirm that `package.json.version` is the newest recorded release and that both locales cover every change key. A failure blocks the release.
 4. Stage the version and release-history files:
    ```bash
-   git add package.json src/lib/release-history.ts src/i18n/locales/en/settings.json src/i18n/locales/zh/settings.json
+   git add package.json shared/contracts/docs-assets.json src/lib/release-history.ts src/i18n/locales/en/settings.json src/i18n/locales/zh/settings.json
    ```
 5. If the user separately approved a bundled Pi runtime update, also run:
    ```bash
@@ -93,15 +76,7 @@ packaging contracts together.
 Do not commit or tag until every applicable local non-packaging gate passes:
 
 ```bash
-pnpm docs:check
-pnpm test-map:check
-pnpm test
-pnpm typecheck
-pnpm build
-pnpm pi:runtime:check
-pnpm test:pi-integration
-pnpm test:electron-recovery
-git diff --check
+pnpm verify:full
 ```
 
 Do not run `electron-builder` or a local packaging command unless the user
@@ -136,15 +111,6 @@ If a bundled Pi runtime upgrade was also approved and included:
 chore: bump version to X.Y.Z and update bundled Pi runtime
 ```
 
-### Always use a HEREDOC
-
-```bash
-git commit -m "$(cat <<'EOF'
-<message here>
-EOF
-)"
-```
-
 ## Step 4: Tag & Push
 
 ```bash
@@ -177,24 +143,17 @@ Read ALL of this output. For the full diff, read it in chunks if needed — ever
 ### Write release notes
 
 Load the template from [references/release-notes-template.md](references/release-notes-template.md) and follow its format exactly.
-Before creating the release, compare the final notes with the new entry in `src/lib/release-history.ts` and both locale files. The offline entry may be shorter, but it must cover the same user-facing changes without contradictions.
+Before editing release notes, compare the final notes with the new entry in `src/lib/release-history.ts` and both locale files. The offline entry may be shorter, but it must cover the same user-facing changes without contradictions.
 
-### Create the release
+### Verify and annotate the release
 
-```bash
-gh release create vX.Y.Z --title "vX.Y.Z — Short Descriptive Phrase" --notes "$(cat <<'EOF'
-<release notes>
-EOF
-)"
-```
-
-The title uses an em dash (`—`), not a hyphen.
-
-Output the release URL when done so the user can verify.
+Wait for the tag workflow and master checks. Verify the three platform jobs, smoke checks,
+published release and downloadable assets. The publish job owns release creation.
+Apply the approved title and user-facing notes with `gh release edit` to that existing release.
+Report the release URL and any missing verification.
 
 ## Important Notes
 
-- **Never skip reading the full diff** in Step 1. Every line matters.
 - Do not add a synthetic `Co-Authored-By` trailer. Preserve a real existing
   trailer only when the user explicitly asks for it.
 - Describe the Agent capabilities verified for the release, including how users

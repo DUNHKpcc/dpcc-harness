@@ -13,61 +13,21 @@ on:
         type: boolean
 
 permissions:
-  contents: write
+  contents: read
 
 # Release builds must include cc-remote on every supported architecture.
 env:
   PCC_REQUIRE_BUNDLED_REMOTE: "1"
 
 jobs:
-  prepare-release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    steps:
-      - name: Clean existing release assets
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          TAG="${GITHUB_REF_NAME}"
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" &>/dev/null; then
-            echo "Release $TAG exists, deleting all assets to avoid upload conflicts..."
-            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | while read -r asset; do
-              echo "Deleting: $asset"
-              gh release delete-asset "$TAG" "$asset" --repo "$GITHUB_REPOSITORY" --yes || true
-            done
-          else
-            echo "No existing release for $TAG, nothing to clean"
-          fi
-
   test:
     uses: ./.github/workflows/quality.yml
-
-  ensure-release:
-    needs: [prepare-release, test]
-    if: ${{ startsWith(github.ref, 'refs/tags/v') && needs.test.result == 'success' && (needs.prepare-release.result == 'success' || needs.prepare-release.result == 'skipped') }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Create GitHub release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          TAG="${GITHUB_REF_NAME}"
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" &>/dev/null; then
-            echo "Release $TAG already exists"
-            exit 0
-          fi
-
-          gh release create "$TAG" \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "$TAG" \
-            --generate-notes
 
   # macOS: build both arm64 + x64 in one job so electron-builder writes a single
   # latest-mac.yml containing both architectures. Separate jobs race and the last
   # one to finish overwrites the other's YAML → wrong arch served to half the users.
   build-mac:
-    needs: [prepare-release, test, ensure-release]
-    if: ${{ always() && needs.test.result == 'success' && (needs.prepare-release.result == 'success' || needs.prepare-release.result == 'skipped') && (needs.ensure-release.result == 'success' || needs.ensure-release.result == 'skipped') }}
+    needs: test
     runs-on: macos-26
     steps:
       - name: Checkout
@@ -123,21 +83,6 @@ jobs:
           VERSION=$(node -p "require('./package.json').version")
           pnpm package:smoke -- "release/${VERSION}"
 
-      - name: Publish selected macOS assets to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          VERSION=$(node -p "require('./package.json').version")
-          TAG="${GITHUB_REF_NAME}"
-          DIR="release/${VERSION}"
-          for file in "${DIR}"/*.dmg "${DIR}"/*.zip "${DIR}"/latest-mac.yml; do
-            if [ -f "$file" ]; then
-              echo "Uploading: $(basename "$file")"
-              gh release upload "$TAG" "$file" --clobber
-            fi
-          done
-
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -146,13 +91,13 @@ jobs:
             release/**/*.dmg
             release/**/*.zip
             release/**/latest-mac.yml
+          if-no-files-found: error
           retention-days: 30
 
   # Windows releases target x64 only. Keeping one architecture avoids shipping
   # foreign native resources in the NSIS and Store packages.
   build-win:
-    needs: [prepare-release, test, ensure-release]
-    if: ${{ always() && needs.test.result == 'success' && (needs.prepare-release.result == 'success' || needs.prepare-release.result == 'skipped') && (needs.ensure-release.result == 'success' || needs.ensure-release.result == 'skipped') }}
+    needs: test
     # Pin to windows-2022 (VS 2022). windows-latest now ships VS 2026, which
     # node-gyp 11 can't detect → node-pty fails to compile during packaging.
     runs-on: windows-2022
@@ -231,22 +176,6 @@ jobs:
           --config electron-builder.config.js
           --publish never
 
-      - name: Publish selected Windows assets to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
-        run: |
-          VERSION=$(node -p "require('./package.json').version")
-          TAG="${GITHUB_REF_NAME}"
-          DIR="release/${VERSION}"
-          for file in "${DIR}"/*.exe "${DIR}"/latest.yml; do
-            if [ -f "$file" ]; then
-              echo "Uploading: $(basename "$file")"
-              gh release upload "$TAG" "$file" --clobber
-            fi
-          done
-
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -254,6 +183,7 @@ jobs:
           path: |
             release/**/*.exe
             release/**/latest.yml
+          if-no-files-found: error
           retention-days: 30
 
       - name: Upload Microsoft Store artifacts
@@ -261,6 +191,7 @@ jobs:
         with:
           name: PccAgent-Microsoft-Store
           path: release/**/*.appx
+          if-no-files-found: error
           retention-days: 30
 
       - name: Build Windows diagnostic app
@@ -293,8 +224,7 @@ jobs:
   # access cross-arch vendor binaries that don't exist in the other arch's staging
   # dir). Build sequentially, then merge latest-linux.yml before publishing.
   build-linux:
-    needs: [prepare-release, test, ensure-release]
-    if: ${{ always() && needs.test.result == 'success' && (needs.prepare-release.result == 'success' || needs.prepare-release.result == 'skipped') && (needs.ensure-release.result == 'success' || needs.ensure-release.result == 'skipped') }}
+    needs: test
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout
@@ -364,7 +294,7 @@ jobs:
           xvfb-run -a pnpm package:smoke -- "release/${VERSION}"
 
       - name: Save x64 update manifest
-        run: cp release/*/latest-linux.yml latest-linux-x64.yml 2>/dev/null || true
+        run: cp release/*/latest-linux.yml latest-linux-x64.yml
 
       - name: Package (linux arm64)
         run: >
@@ -388,21 +318,6 @@ jobs:
             cp latest-linux-x64.yml "${DIR}/latest-linux.yml"
           fi
 
-      - name: Publish to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          VERSION=$(node -p "require('./package.json').version")
-          TAG="${GITHUB_REF_NAME}"
-          DIR="release/${VERSION}"
-          for file in "${DIR}"/*.AppImage "${DIR}"/*.deb "${DIR}"/latest-linux.yml; do
-            if [ -f "$file" ]; then
-              echo "Uploading: $(basename "$file")"
-              gh release upload "$TAG" "$file" --clobber || true
-            fi
-          done
-
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -411,4 +326,23 @@ jobs:
             release/**/*.AppImage
             release/**/*.deb
             release/**/latest-linux.yml
+          if-no-files-found: error
           retention-days: 30
+
+  publish:
+    needs: [build-mac, build-win, build-linux]
+    if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: release-${{ github.ref }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: PccAgent-{mac,win,linux}
+          path: dist-assets
+      - name: Validate all platforms before updating the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/publish-assets.sh dist-assets

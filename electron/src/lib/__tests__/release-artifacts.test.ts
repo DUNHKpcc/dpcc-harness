@@ -58,16 +58,15 @@ describe("release artifact configuration", () => {
     expect(workflow).not.toContain("aarch64-pc-windows-msvc");
     expect(packageJson.scripts["dist:win:store"]).not.toContain("--arm64");
     expect(packageJson.scripts["dist:win:store"]).not.toContain("aarch64-pc-windows-msvc");
-    expect(workflow).toContain('for file in "${DIR}"/*.dmg "${DIR}"/*.zip "${DIR}"/latest-mac.yml; do');
-    expect(workflow).toContain('for file in "${DIR}"/*.exe "${DIR}"/latest.yml; do');
+    expect(workflow).toContain("bash scripts/publish-assets.sh dist-assets");
+    expect(workflow).toContain("needs: [build-mac, build-win, build-linux]");
+    expect(workflow).not.toContain("delete-asset");
   });
 
-  it("creates the GitHub release before upload jobs run", () => {
-    const workflow = fs.readFileSync(path.join(repoRoot, ".github/workflows/build.yml"), "utf8");
-
-    expect(workflow).toContain("ensure-release:");
-    expect(workflow).toContain('gh release create "$TAG"');
-    expect(workflow).toContain("needs: [prepare-release, test, ensure-release]");
+  it("checks assets and creates a draft before uploading and publishing", () => {
+    const script = fs.readFileSync(path.join(repoRoot, "scripts/publish-assets.sh"), "utf8");
+    expect(script).toMatch(/Incomplete platform artifacts[\s\S]*gh release create.*--draft[\s\S]*gh release upload[\s\S]*gh release edit/);
+    expect(script).not.toMatch(/delete-asset|upload.*\|\| true/);
   });
 
   it("keeps the full Pi quality workflow required and reused by releases", () => {

@@ -5,7 +5,9 @@ import os from "node:os";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { planChanges } from "../agent-workflow/affected.mjs";
+import { classify } from "./classify.mjs";
+
+const locale = "src/i18n/locales/zh/common.json";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const lesson =
@@ -45,12 +47,13 @@ function fixture(t) {
       ),
     );
   git("init", "-q", "-b", "master");
-  for (const f of ["agent", "library", "cli", "git", "install"]) {
+  for (const f of ["agent", "library", "classify", "cli", "git", "install"]) {
     const file = "scripts/lessons/" + f + ".mjs";
     write(file, fs.readFileSync(path.join(root, file)));
   }
   write(".githooks/pre-push", fs.readFileSync(path.join(root, ".githooks/pre-push")));
   write("src/a.ts", "original\n");
+  write(locale, '{"hello":"你好 {{actor}}"}');
   write("package.json", '{"version":"1"}');
   const base = commit();
   const push = (end) =>
@@ -122,12 +125,12 @@ test("CI validates the before/after range, even in a clean checkout", (t) => {
   }
   write("README.md", "docs");
   ok(ci(commit()));
-  assert.match(fs.readFileSync(path.join(cwd, ".git/output"), "utf8"), /light=true/);
+  assert.match(fs.readFileSync(path.join(cwd, ".git/output"), "utf8"), /level=L0/);
   write("src/a.ts", "code");
   assert.match(ci(commit()).stderr, /LESSON001/);
   write("lessons/one.md", lesson);
   ok(ci(commit()));
-  assert.match(fs.readFileSync(path.join(cwd, ".git/output"), "utf8"), /light=false/);
+  assert.match(fs.readFileSync(path.join(cwd, ".git/output"), "utf8"), /level=L3/);
 });
 
 test("release metadata exemption excludes dependency changes", (t) => {
@@ -138,17 +141,132 @@ test("release metadata exemption excludes dependency changes", (t) => {
   assert.match(cli("check").stderr, /LESSON001/);
 });
 
-test("mapped renderer unit/UI selection, docs path and conservative fallback", () => {
-  const file = "src/components/Foo.tsx";
-  const map = [{ sources: [file], tests: ["src/foo.test.ts", "tests/ui/foo.e2e.ts"] }];
-  assert.deepEqual(planChanges([file], map), {
-    kind: "focused",
-    unit: ["src/foo.test.ts"],
-    ui: ["tests/ui/foo.e2e.ts"],
+test("translation exemption agrees across Stop, pre-push and CI, mixed work still needs a relevant note", (t) => {
+  const { write, cli, ok, run, push, commit, hook, base, cwd } = fixture(t);
+  ok(run(process.execPath, ["scripts/lessons/install.mjs"]));
+  hook("UserPromptSubmit");
+  write(locale, '{"hello":"欢迎 {{actor}}"}');
+  assert.deepEqual(hook("Stop"), {});
+  assert.match(ok(cli("check")), /L1/);
+  const head = commit();
+  assert.match(ok(push(head)), /L1/);
+  const env = { GITHUB_SHA: head, GITHUB_EVENT_PATH: ".git/event", GITHUB_OUTPUT: ".git/output" };
+  write(".git/event", JSON.stringify({ ref: "refs/heads/master", before: base }));
+  ok(cli("parsers", "", env));
+  ok(cli("ci", "", env));
+  assert.match(
+    fs.readFileSync(path.join(cwd, ".git/output"), "utf8"),
+    /parsers=false\nlevel=L1\nunit=\[\]\nui=\[\]/,
+  );
+  for (const event of [
+    { schedule: "17 19 * * *" },
+    { ref: "refs/tags/v1" },
+    { ref: "refs/heads/master", inputs: {} },
+  ]) {
+    write(".git/event", JSON.stringify(event));
+    assert.match(ok(cli("ci", "", env)), /L3/);
+  }
+  hook("UserPromptSubmit");
+  write(locale, '{"hello":"早上好 {{actor}}"}');
+  write("src/a.ts", "logic");
+  write("lessons/one.md", lesson.replace("src/a.ts", locale));
+  assert.equal(hook("Stop").decision, "block");
+  assert.match(cli("check").stderr, /LESSON001/);
+  assert.match(push(commit()).stderr, /LESSON001/);
+});
+
+const component = "src/components/Foo.tsx";
+const unit = "src/foo.test.ts";
+const ui = "tests/ui/foo.e2e.ts";
+function change(file, before, after, tests = [unit, ui]) {
+  const mapFile = "shared/contracts/code-review-map.json";
+  const files = new Set([file, mapFile, unit, ui]);
+  return classify({
+    changed: [file],
+    files,
+    original: files,
+    base: "base",
+    read: (f, ref) =>
+      f === mapFile
+        ? JSON.stringify({ relationships: [{ sources: [component], tests }] })
+        : ref
+          ? before
+          : after,
   });
-  assert.equal(planChanges(["README.md"], map).kind, "docs");
-  for (const paths of [[file, "shared/api.ts"], ["electron/src/main.ts"], ["package.json"], []])
-    assert.equal(planChanges(paths, map).kind, "full");
+}
+
+test("only static presentation changes and ordinary comments take the short path", () => {
+  const code = '<button className="flex px-2 text-white" onClick={save}>保存</button>';
+  const edit = (old, next) => change(component, code, code.replace(old, next)).level;
+  assert.equal(edit("<button", "// 说明\n<button"), "L0");
+  assert.equal(edit("<button", "// @ts-ignore\n<button"), "L3");
+  assert.equal(edit("保存", "确认保存"), "L1");
+  assert.equal(edit("px-2 text-white", "px-3 text-black"), "L1");
+  assert.equal(edit("flex", "hidden"), "L2");
+  assert.equal(edit("保存", "{save()}"), "L2");
+  assert.equal(edit("save", "save("), "L3");
+  const plan = change(component, code, code.replace("save", "send"));
+  assert.equal(plan.level, "L2");
+  assert.deepEqual(plan.unit, [unit]);
+  assert.deepEqual(plan.ui, [ui]);
+  assert.deepEqual(plan.touched, [component]);
+  assert.equal(change(component, "x()", "y()", [unit]).level, "L2");
+  for (const tests of [[ui], [unit, "src/missing.test.ts"], [unit, "scripts/foo.test.mjs"]])
+    assert.equal(change(component, "x()", "y()", tests).level, "L3");
+  for (const path of [
+    "src/components/Other.tsx",
+    "shared/api.ts",
+    "electron/src/main.ts",
+    "package.json",
+    ".github/workflows/quality.yml",
+  ])
+    assert.equal(change(path, "x()", "y()").level, "L3");
+  assert.equal(change("src/components/PccRemote.tsx", code, code.replace("保存", "保存好")).level, "L3");
+  assert.equal(change("README.md", "x", "y").level, "L0");
+});
+
+test("CSS layout, dynamic values and new selectors cannot hide behind a color edit", () => {
+  const original = ".badge { color: #aaa; margin: 4px; }";
+  const css = (next) => change("src/index.css", original, next).level;
+  assert.equal(css(".badge { color: #ffeedd; margin: 6px; }"), "L1");
+  for (const next of [
+    ".badge { display: none; }",
+    ".badge { color: #fff; margin: 4px; } body {}",
+    ".badge { color: url(x); margin: 4px; }",
+  ])
+    assert.equal(css(next), "L3");
+});
+
+test("only same-sized existing PNG icons can skip the full suite", () => {
+  const file = "src/assets/contact/qq-icon.png";
+  const files = new Set([file]);
+  const png = (name) => fs.readFileSync(path.join(root, "src/assets/contact", name + ".png"));
+  const changeIcon = (bytes) =>
+    classify({
+      changed: [file],
+      files,
+      original: files,
+      base: "base",
+      readBytes: (_, ref) => (ref ? png("qq-icon") : bytes),
+    }).level;
+  assert.equal(changeIcon(png("tg-icon")), "L1");
+  assert.equal(changeIcon(png("tg-icon").subarray(0, 42)), "L3");
+  assert.equal(changeIcon(png("qq-support")), "L3");
+});
+
+test("locale changes preserve keys, values, markup and placeholder multiplicity", () => {
+  const original = '{"msg":"{{actor}} {{time}}"}';
+  assert.equal(change(locale, original, '{ "msg": "{{actor}} {{time}}" }').level, "L0");
+  assert.equal(change(locale, original, '{"msg":"{{time}} 来自 {{actor}}"}').level, "L1");
+  for (const next of [
+    "{}",
+    '{"msg":""}',
+    '{"msg":1}',
+    '{"msg":"{{actor}} {{actor}}"}',
+    '{"msg":"<b>{{actor}} {{time}}</b>"}',
+  ])
+    assert.equal(change(locale, original, next).level, "L3");
+  assert.throws(() => change(locale, original, "{"), SyntaxError);
 });
 
 test("deletion summaries must name a real removed path", (t) => {

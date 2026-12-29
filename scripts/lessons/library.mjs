@@ -1,4 +1,4 @@
-import { docsOnly } from "./git.mjs";
+import { classify } from "./classify.mjs";
 
 const note = (file) => /^lessons\/.+\.md$/.test(file) && file !== "lessons/README.md";
 const sections = ["问题", "决策", "验证"];
@@ -53,12 +53,9 @@ function releaseOnly(view) {
   );
 }
 
-export function check(view) {
+export function check(view, { touched } = classify(view)) {
   const errors = [];
   const titles = new Set();
-  const touched = view.changed.filter(
-    (file) => !docsOnly([file]) && !/^\.github\/(?:ISSUE_TEMPLATE\/|pull_request_template\.md$)/.test(file),
-  );
   let covered = false;
   for (const item of library(view)) {
     const { file, title, paths, tests, removed, body } = item;

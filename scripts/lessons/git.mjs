@@ -35,15 +35,16 @@ export function snapshot(base, end) {
       ? names("ls-tree", "-rz", "--name-only", end)
       : names("ls-files", "-co", "--exclude-standard", "-z").filter((file) => fs.existsSync(file)),
   );
-  function read(file, ref = end) {
-    if (ref) return git("show", ref + ":" + file);
+  function readBytes(file, ref = end) {
+    if (ref) return execFileSync("git", ["show", ref + ":" + file], { maxBuffer: 32 * 1024 * 1024 });
     if (!fs.lstatSync(file).isFile() || fs.realpathSync(file) !== path.resolve(file)) {
       throw Error("Expected a regular file: " + file);
     }
-    return fs.readFileSync(file, "utf8");
+    return fs.readFileSync(file);
   }
+  const read = (file, ref) => readBytes(file, ref).toString("utf8");
   const original = new Set(names("ls-tree", "-rz", "--name-only", base));
-  return { base, end, files, original, changed: [...new Set(changed)], read };
+  return { base, end, files, original, changed: [...new Set(changed)], read, readBytes };
 }
 
 export function diffCheck({ base, end }) {

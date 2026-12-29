@@ -1,10 +1,12 @@
 import fs from "node:fs";
 import { check, search } from "./library.mjs";
-import { ciSnapshot, diffCheck, docsOnly, git, localBase, resolve, snapshot } from "./git.mjs";
+import { classify, describe, needsParser } from "./classify.mjs";
+import { ciSnapshot, diffCheck, git, localBase, resolve, snapshot } from "./git.mjs";
 
-function validate(view, diff = false) {
+function validate(view, diff = false, plan = classify(view)) {
+  console.log(describe(plan));
   if (diff) diffCheck(view);
-  const errors = check(view);
+  const errors = check(view, plan);
   if (errors.length) throw Error(errors.join("\n"));
   console.log("Lessons OK (" + view.changed.length + " changed files)");
 }
@@ -25,11 +27,15 @@ function prePush() {
 function main([mode, ...args]) {
   args = args.filter((a) => a !== "--");
   if (mode === "pre-push") return prePush();
-  if (mode === "ci") {
+  if (mode === "parsers" || mode === "ci") {
     const view = ciSnapshot();
-    validate(view, true);
-    const light = view.changed.length > 0 && docsOnly(view.changed);
-    fs.appendFileSync(process.env.GITHUB_OUTPUT, "light=" + light + "\n");
+    const output = (key, value) => fs.appendFileSync(process.env.GITHUB_OUTPUT, key + "=" + value + "\n");
+    if (mode === "parsers") return output("parsers", view.changed.some(needsParser));
+    const plan = classify(view, { forceFull: !view.changed.length });
+    validate(view, true, plan);
+    output("level", plan.level);
+    output("unit", JSON.stringify(plan.unit));
+    output("ui", JSON.stringify(plan.ui));
     return;
   }
   const view = snapshot(localBase());

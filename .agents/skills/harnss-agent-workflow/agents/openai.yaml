@@ -1,4 +1,0 @@
-interface:
-  display_name: "PccAgent development"
-  short_description: "Find project lessons and verify affected code"
-  default_prompt: "Use $harnss-agent-workflow for the relevant PccAgent development checks."

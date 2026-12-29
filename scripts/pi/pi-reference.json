@@ -455,7 +455,7 @@
         "persisted agent session id",
         "old session read only",
         "electron 重启恢复",
-        "会话恢复失败",
+        "会话恢复",
         "只读会话"
       ],
       "appPaths": [

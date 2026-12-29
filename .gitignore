@@ -18,17 +18,15 @@ cli
 .superpowers/
 build/.icon-backup-orig/
 
-# Local agent workflow state
-.serena/*
-!.serena/project.yml
+# Local tool caches and archived state
+.serena/
+.code-review-graph/
 .harnss/agent-workflow/
+.harnss/pi-reference/
 
 # Generated locally by @file-viewer/vite-plugin; it recreates these during dev and build.
 public/flyfish-viewer-assets.json
 public/vendor/
-
-# Added by code-review-graph
-.code-review-graph/
 
 # Local third-party ACP agents (Bun-managed, kept separate from pnpm workspace)
 /vendor/cc-remote/

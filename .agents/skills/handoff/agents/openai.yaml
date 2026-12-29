@@ -1,4 +1,4 @@
 interface:
   display_name: "Handoff"
-  short_description: "Create Codex-led task/session handoffs"
-  default_prompt: "Use $handoff to create or read a Codex-led task/session handoff."
+  short_description: "Summarize unfinished work and verification"
+  default_prompt: "Use $handoff to prepare a short continuation note."

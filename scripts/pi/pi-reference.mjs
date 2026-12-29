@@ -9,10 +9,8 @@ import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 const { parse: parseYaml } = require("yaml");
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(process.env.HARNSS_WORKFLOW_ROOT || path.join(scriptDir, "../.."));
-const stateDir = path.resolve(
-  process.env.HARNSS_WORKFLOW_STATE_DIR || path.join(root, ".harnss/agent-workflow"),
-);
+const root = path.resolve(scriptDir, "../..");
+const stateDir = path.join(root, ".harnss/pi-reference");
 const manifestPath = path.join(scriptDir, "pi-reference.json");
 const benchmarkPath = path.join(scriptDir, "pi-reference-benchmark.json");
 
@@ -360,16 +358,14 @@ async function verifyUpstream() {
 
 function usage() {
   console.log(`Usage:
-  node scripts/agent-workflow/pi-reference.mjs check [--json]
-  node scripts/agent-workflow/pi-reference.mjs sync [--json]
-  node scripts/agent-workflow/pi-reference.mjs verify-upstream [--json]
-  node scripts/agent-workflow/pi-reference.mjs query <question> [--limit N] [--json]
-  node scripts/agent-workflow/pi-reference.mjs benchmark [--json]
-  node scripts/agent-workflow/pi-reference.mjs stats [--json]
+  pnpm pi:reference -- check [--json]
+  pnpm pi:reference -- sync [--json]
+  pnpm pi:reference -- verify-upstream [--json]
+  pnpm pi:reference -- query <question> [--limit N] [--json]
+  pnpm pi:reference -- benchmark [--json]
+  pnpm pi:reference -- stats [--json]
 
-The reference layer reads the exact Pi packages installed by pnpm. It never
-downloads runtime code and does not mix the 100k+ upstream source lines into
-the Harnss application graph.`);
+Reads the Pi packages installed by pnpm. Only verify-upstream needs network access.`);
 }
 
 function print(value, json) {

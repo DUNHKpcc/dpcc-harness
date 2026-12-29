@@ -76,7 +76,7 @@ src/
 Every `ipcRenderer.invoke` / `ipcRenderer.send` channel in `electron/src/preload.ts` and every nested API path on `window.claude` in `src/types/window.d.ts` is mechanically verified by `shared/contracts/__tests__/ipc-contract-parity.test.ts`.
 
 - **ACP Sessions (`acp:*`)**: `start`, `authenticate`, `revive-session`, `prompt`, `abort-pending-start`, `stop`, `reload-session`, `cancel`, `set-config`, `get-config-options`, `get-available-commands`, `permission_response`; events `acp:event`, `acp:turn_complete`, `acp:turn_transport_error`, `acp:permission_request`.
-- **PCC Remote (`pcc-remote:*`)**: `get-status`, `performance`, `claude-account`, `save-settings`, `doctor`, `provision` (event `pcc-remote:provision-progress`), `list-ssh-hosts`, `pick-binary`.
+- **PCC Remote (`pcc-remote:*`)**: `get-status`, `performance`, `claude-account`, `save-settings`, `doctor`, `provision` (event `pcc-remote:provision-progress`), `list-ssh-hosts`, `pick-binary`, `desktop-probe`, `desktop-start`, `desktop-stop`, `desktop-provision`, `desktop-launch-app`, `desktop-open-native-rdp`.
 - **Agent Registry (`agents:*`)**: `list`, `save`, `delete`, `update-cached-config`, `update-cached-commands`, `list-pi-draft-commands`, `get-platform-keys`, `check-binaries`, Pi runtime status/refresh.
 - **Projects & Spaces & Folders (`projects:*`, `spaces:*`, `folders:*`)**: CRUD, reorder, icon/space assignment, worktree pinning.
 - **Session Persistence (`sessions:*`) & Legacy Read-Only Import (`cc-sessions:*`)**: JSON persistence under `{userData}/openacpui-data/sessions/{projectId}/{id}.json`, search, meta updates, read-only legacy transcript import.
@@ -120,3 +120,39 @@ Every `ipcRenderer.invoke` / `ipcRenderer.send` channel in `electron/src/preload
 
 - **Use `reportError`**: session start/stop failures, IPC handler errors, ACP/process spawn errors, OAuth failures, updater errors, file operation errors, user-visible errors.
 - **Benign catches (exempt, must include an inline comment)**: process kill cleanup (`/* already dead */`), JSON parse fallbacks, audio autoplay blocked, cache parse defaults, cancellation guards.
+
+## Runtime and rendering contracts
+
+### Agent runtime
+
+- Use shared ACP contracts for capabilities common to live agents. Scope runtime-specific behavior to the corresponding integration. Gate Pi-specific behavior by the complete protected built-in identity (`id`, `engine`, `builtIn`, `registryId`).
+- Treat historical Claude/Codex sessions strictly as read-only legacy records (read, search, export, rename, pin, delete). They must never start, resume, authenticate, receive prompts, or supply live configuration.
+- The protected built-in Pi must use the pinned bundled offline runtime (`electron/src/lib/bundled-pi-runtime.ts`, `pi-acp-config.ts`). Never resolve system `pi`, `pi-acp`, `node`, or `npx`, and never download a runtime on first use. On macOS, launch Node workloads through the headless `LSUIElement` Electron Helper.
+- Preserve lazy Pi lifecycle semantics: drafts and dormant sessions render cached config immediately, slash commands preload without starting Pi, and the child process starts or revives only on the first real prompt. Live ACP results then replace stale cache values.
+- For Pi, managed Skills live under project/global `.agents/skills` and pass via explicit `--skill` (never `--approve`). MCP changes restart built-in Pi with a fresh per-launch `0600` isolated adapter config.
+- Use the official Pi logo for Pi identity surfaces.
+- Runtime changes require focused unit tests and integration coverage for the affected runtime, including real bundled ACP/Pi child coverage for Pi and zero-local-HTTP / sanitized-SSH-env assertions for PCC Remote (`pcc-remote-*.test.ts`). Changes to startup, revival, persistence, MCP, or process ownership also require Electron recovery E2E coverage.
+
+### PCC Remote boundaries
+
+Every PCC Remote change (`electron/src/lib/pcc-remote-*.ts`, `electron/src/ipc/pcc-remote.ts`, `shared/contracts/pcc-remote-schema.ts`, `vendor/cc-remote`) is fail-closed against these non-negotiable gates:
+
+| Gate | Hard Requirement | Forbidden |
+| --- | --- | --- |
+| **Real process forwarding** | Drive only the real remote `claude` process over SSH (`cc-remote` ACP bridge + standard local/remote MCP boundaries). | OAuth reverse proxy, API/subscription relay, account pools, credential redistribution/sharing, jailbreak/quota-evasion hooks, client/UA/fingerprint spoofing. |
+| **100% server-side local compute** | Run all account checks, OAuth usage probes, daily activity aggregation (`~/.claude/projects/*.jsonl`), and host performance sampling strictly on the remote host over SSH. | Computing remote telemetry locally or pulling raw remote history files to the desktop client. |
+| **Zero local outbound requests** | Local Electron main/renderer code must make zero direct HTTP/HTTPS calls to Claude/Anthropic endpoints (`pcc-remote-account.ts` must never import HTTP clients or call `fetch()`). | Direct desktop requests that split egress IP, TLS/TCP fingerprint, or timezone from the remote host. |
+| **Zero conversation & secret leakage** | Return only minimal redacted summaries (aggregated counts, non-secret status, executable basenames). Keep OAuth tokens, API keys, and raw transcripts strictly on the remote host. | Forwarding OAuth `accessToken`/`refreshToken`, raw chat content, full remote configs/logs, or persisting secrets in renderer `localStorage`. |
+| **Zero local environment leakage** | Spawn SSH with a strict allowlist env (`buildSanitizedSshEnv`) and non-interactive flags (`BatchMode=yes`, `ControlMaster=no`, `-T`, never `shell: true`). | Forwarding local `LANG`/`LC_*`, `TERM_PROGRAM`, Electron/app env vars, or local API keys to the remote host. |
+| **Bounded backoff & human-owned auth** | Enforce cache TTL and 429 cooldown backoff on remote probes; keep signup, billing, and OAuth login strictly user-driven on the remote host's consistent environment. | Unbounded polling, automated login/OAuth proxying, or node/account rotation to bypass limits. |
+
+### Rendering and process invariants
+
+- **Canonical ACP Turn Contract**: Every prompt gets a `turnId` and emits exactly one canonical terminal event (`acp:turn_complete` or `acp:turn_transport_error`). `completed`, `cancelled`, `failed`, and `transport_error` are distinct states; a resolved `connection.prompt()` alone is never proof of success.
+- **Main-Process Safety**: Always send async IPC events via `safeSend(getWindow, channel, payload)`. Keep single-instance lock (`requestSingleInstanceLock`), `AppSettings` mtime cache invalidation, and deferred `safeStorage` decryption after `app.whenReady()`.
+- **Chat List Performance (Progressive Hydration, NOT Virtualized)**:
+  - `ChatView.tsx` intentionally uses progressive hydration (bottom 20 rows immediate, upward `requestAnimationFrame` batches of 40 in `startTransition`, single spacer `<div>` sized by `estimateRowHeight`). `@tanstack/react-virtual` in `package.json` is unused; do not reintroduce a virtualizer without interactively verifying bottom-lock, scroll-intent unlock, scroll-to-message, and session-switch.
+  - **Streaming isolation**: preserve referential identity for unchanged messages, cache derived tool groups/summaries with `structureKey`, never pass the full `messages` array to row components, keep scroll/animation state in `useRef` (never `useState`), and define row components/helpers at module level.
+  - **Border-box height**: when setting explicit `height` on containers, fold spacing into the height calculation instead of adding CSS `pt-*`/`pb-*`.
+- **UI & Type Conventions**: Tailwind v4 (no CSS resets), ShadCN `@/components/ui/*`, logical margins (`ms-*`/`me-*`), `wrap-break-word` for user content, no false optionals (`?` only when actually absent at some call site), `reportError(label, err)` for actionable errors (benign catches require an inline comment explaining why).
+- **Performance reference**: `.agents/skills/vercel-react-best-practices/` (62 React rules).

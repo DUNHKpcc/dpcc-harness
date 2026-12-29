@@ -230,39 +230,31 @@ pnpm dev                  # 启动 Vite + Electron main watch + Electron 开发�
 
 若需准备本机打包用的 [`cc-remote`](https://github.com/AkaraChen/cc-remote) 二进制，请将[发布构建锁定的源码](https://github.com/AkaraChen/cc-remote/tree/063f81524e84b7ad40a203d4c7da6f92fcfd2e41)检出到 `vendor/cc-remote`，在该目录运行 `bun install --frozen-lockfile`，再回到仓库根目录运行 `pnpm bundle:pcc-remote`。
 
-### 测试与门禁
+### 开发、经验与验证
+
+本地 `pnpm install` 自动安装项目 pre-push，保留原有 pre-commit。跳过安装脚本后可执行 `pnpm hooks:install` 补装。
+Codex 与 Claude Code 通过项目 Hooks 在提问时检索，结束时检查本轮改动。首次使用时在客户端审阅项目信任与 Hooks。
+其他工具可用 [经验库](lessons/README.md) 的检索命令。每个实质任务更新一篇相关经验即可，允许分层提交。
 
 ```bash
-pnpm verify:fast             # 快速本地门禁（单测 / 契约 / 4 套 tsconfig / Semgrep / Pi 基准 / diff）
-pnpm verify                  # 完整本地门禁（追加 build / 文档与 test-map / Pi 真子进程 / Electron 恢复 / runtime doctor）
-pnpm test                    # Vitest 单测与契约测试 + workflow 自测
-pnpm typecheck               # 跨进程类型检查（shared / renderer / full / electron）
-pnpm semgrep:test            # 校验 .semgrep.yml 正反例规则夹具
-pnpm build                   # 构建 Electron 与 Renderer 产物
-pnpm test:pi-integration     # 真实 bundled Pi / pi-acp 子进程集成测试
-pnpm test:electron-recovery  # Electron ACP 恢复 E2E 测试
-pnpm test-map:check          # 契约-测试映射检查
-pnpm docs:check              # 文档清单与相对链接检查
+pnpm lessons:search -- "远程桌面"  # 也可用 --file 路径或 --changed
+pnpm test:affected                 # 迭代期按变更匹配，verify:fast 为别名
+pnpm lessons:check                 # 校验经验、关联路径及相对基线的正文变化
+pnpm verify                        # 完成前按风险选择验证范围，追加映射中的 UI 用例
+pnpm verify:full                   # 全量本地非打包回归，UI 用例单独执行
+pnpm test:ui                       # Playwright 桌面回归
 ```
 
-Pi child integration 和 Electron recovery 会使用临时目录，不读取真实用户会话。发布安装包由 CI quality gate 负责，不把本机旧产物当作验证结果。
-`.github/workflows/quality.yml` 暴露稳定 check name `quality`；仓库管理员仍需在
-`master` 的 branch protection/ruleset 中将它设为 required status check，workflow
-文件本身不能替代这项 GitHub repository setting。
+文档改动只需轻量检查。已映射且仅涉及界面组件或翻译的改动执行对应测试、类型检查及 Semgrep。
+涉及主进程、公共契约、运行时、构建或未知路径时，`verify` 回退全量本地回归。
+`pnpm test` 统一执行单元、契约、工作流、经验和打包脚本测试。真实 Pi 子进程由
+`pnpm test:pi-integration` 独立运行，完整回归还包括构建、Electron 恢复及隔离环境的 Pi 诊断。
+`pnpm workflow:doctor` 用于排查环境。Pi 以 [锁定版本](scripts/pi-runtime-versions.json) 为准，
+通过 `pnpm workflow:pi-reference -- query "会话恢复"` 检索，联网来源核对可按需运行 `pnpm workflow:verify-pi-upstream`。
 
-### Agent 开发工作流
-
-```bash
-pnpm workflow:start                                         # 启动独立 evidence run
-pnpm workflow:pi-reference -- query "Pi 会话恢复为什么失败"   # 查询锁定版本 Pi 参考层
-pnpm workflow:review -- --fast                              # 等同 pnpm verify:fast
-pnpm workflow:review -- --full                              # 等同 pnpm verify
-pnpm workflow:status                                        # 查看当前 run 证据状态
-```
-
-该工作流随仓库提交，clean clone 安装依赖后即可使用。离线门禁会校验 3 个 bundled Pi runtime package 的版本、对应 lockfile package entry 的精确 integrity、声明的源码 commit 和本地 source/doc 文件，并通过 30 个场景测试 Pi 检索路由。需要联网核对 npm 发布元数据中的 `gitHead` 与 integrity 时，运行 `pnpm workflow:verify-pi-upstream`；它不属于 required gate，避免 registry 波动阻断 PR。Pi 官方资料入口包括 [Pi 文档](https://pi.dev/docs/latest)、[RPC](https://pi.dev/docs/latest/rpc)、[SDK](https://pi.dev/docs/latest/sdk) 和 [Skills](https://pi.dev/docs/latest/skills)；实际行为仍以当前 Harnss 实现及安装包锁定版本源码为准。
-
-本地 `--full` 会执行 unit、typecheck、build、文档/test-map、真实 Pi child integration、Electron recovery、runtime doctor 和 Semgrep，但**不会在本机打包**。runtime doctor 使用仓库内隔离 catalog/credential fixture，只验证可复现的 bundled/offline 合约，不把开发者是否配置真实 provider 当作代码门禁。每次 review 都会创建独立 evidence run，并以 passed/failed 结束。Linux package 与 packaged smoke 只由 GitHub Actions 的 `quality` job 执行。任一 gate 失败都会返回非零状态，不再把失败记录成成功。
+维护者可直接推送 master。pre-push 检查实际提交范围，GitHub Actions 在推送后复核并对 PR 执行相同检查。
+代码改动的桌面 UI 与 Linux 回归并行执行，统一汇总为 quality。标签发布等待三平台构建、冒烟及附件检查。
+操作步骤见 [发布流程](.agents/skills/release/SKILL.md)。
 
 ### 构建安装包
 
@@ -280,7 +272,7 @@ pnpm dist:linux    # Linux AppImage + deb
 
 1. Fork 仓库并创建特性分支
 2. 阅读并遵循 [CLAUDE.md](CLAUDE.md)（[AGENTS.md](AGENTS.md)）与 [docs/architecture-reference.md](docs/architecture-reference.md) 中的架构、运行时与 PCC Remote 合规门槛
-3. 迭代期运行 `pnpm verify:fast`，提交前（尤其涉及运行时、IPC、持久化或 PCC Remote 边界变更）运行 `pnpm verify`
+3. 迭代期运行 `pnpm test:affected`，完成后更新相关经验并运行 `pnpm verify`
 4. 按 Conventional Commits 规范分层提交并创建 Pull Request
 
 ---

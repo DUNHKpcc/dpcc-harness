@@ -84,20 +84,24 @@ describe("release artifact configuration", () => {
     expect(qualityWorkflow).toContain("pull_request:");
     expect(qualityWorkflow).toContain("node-version: 22.19.0");
     expect(qualityWorkflow).toContain("pnpm install --frozen-lockfile");
+    expect(qualityWorkflow).toContain("review.sh --ci");
+    expect(qualityWorkflow).toContain("node scripts/lessons/cli.mjs ci");
+    expect(qualityWorkflow).toContain("node scripts/check-release-docs.mjs");
+    expect(qualityWorkflow).toContain("node scripts/check-test-map.mjs");
+    expect(qualityWorkflow).toContain("pnpm test:ui");
+    expect(qualityWorkflow).toContain("needs: [lessons, regression, ui]");
+    const review = fs.readFileSync(path.join(repoRoot, "scripts/agent-workflow/review.sh"), "utf8");
     for (const command of [
       "pnpm test",
       "pnpm typecheck",
       "pnpm build",
-      "pnpm docs:check",
-      "pnpm test-map:check",
       "pnpm test:pi-integration",
       "pnpm test:electron-recovery",
       "pnpm pi:runtime:check",
       "electron-builder --config electron-builder.config.js",
       "pnpm package:smoke",
-      "git diff --check",
     ]) {
-      expect(qualityWorkflow).toContain(command);
+      expect(review).toContain(command);
     }
     expect(qualityWorkflow).not.toMatch(/continue-on-error:\s*true/);
     expect(releaseWorkflow).toContain("uses: ./.github/workflows/quality.yml");

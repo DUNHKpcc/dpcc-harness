@@ -4,71 +4,74 @@ on:
   workflow_call:
   pull_request:
   push:
-    branches:
-      - master
+    branches: [master]
+
+permissions:
+  contents: read
+
+env:
+  CI: "true"
+  LANG: C.UTF-8
+  LC_ALL: C.UTF-8
+  TZ: Asia/Shanghai
 
 jobs:
-  quality:
-    name: quality
+  lessons:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    env:
-      CI: "true"
-      LANG: C.UTF-8
-      LC_ALL: C.UTF-8
-      TZ: Asia/Shanghai
-      PI_RUNTIME_DOCTOR_CATALOG: ${{ github.workspace }}/scripts/fixtures/pi-doctor-catalog.json
-      PI_RUNTIME_DOCTOR_CREDENTIAL_PRESENT: "true"
+    outputs:
+      light: ${{ steps.range.outputs.light }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v4
         with:
-          version: 10.26.0
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.19.0
+      - id: range
+        run: node scripts/lessons/cli.mjs ci
+      - run: node scripts/check-release-docs.mjs
+      - run: node scripts/check-test-map.mjs
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+  regression:
+    needs: lessons
+    if: needs.lessons.outputs.light != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22.19.0
           cache: pnpm
-
-      - name: Install Linux runtime dependencies
+      - name: Install Linux dependencies and Semgrep
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential python3 python3-venv libsecret-1-dev libnotify-dev xvfb
-
-      - name: Install Semgrep
-        run: |
           python3 -m venv "$RUNNER_TEMP/semgrep"
           "$RUNNER_TEMP/semgrep/bin/pip" install --disable-pip-version-check semgrep==1.168.0
           echo "$RUNNER_TEMP/semgrep/bin" >> "$GITHUB_PATH"
+      - run: pnpm install --frozen-lockfile
+      - name: Tests, typecheck, Semgrep, build, integration and packaged smoke
+        run: xvfb-run -a bash scripts/agent-workflow/review.sh --ci
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Run tests
-        run: pnpm test
-
-      - name: Pi reference check
-        run: pnpm workflow:check-pi-reference
-
-      - name: Pi benchmark
-        run: pnpm workflow:benchmark-pi
-
-      - name: Typecheck
-        run: pnpm typecheck
-
-      - name: Build
-        run: pnpm build
-
-      - name: Semgrep
-        run: semgrep scan --metrics=off --error --config .semgrep.yml .
-
-      - name: Playwright UI check
-        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" pnpm test:ui
-
+  ui:
+    needs: lessons
+    if: needs.lessons.outputs.light != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.19.0
+          cache: pnpm
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential python3 libsecret-1-dev libnotify-dev xvfb
+      - run: pnpm install --frozen-lockfile
+      - run: xvfb-run -a --server-args="-screen 0 1920x1080x24" pnpm test:ui
       - name: Upload Playwright diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
@@ -80,33 +83,20 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Documentation check
-        run: pnpm docs:check
-
-      - name: Test map check
-        run: pnpm test-map:check
-
-      - name: Pi integration check
-        run: pnpm test:pi-integration
-
-      - name: Pi recovery check
-        run: xvfb-run -a pnpm test:electron-recovery
-
-      - name: Pi runtime check
-        run: pnpm pi:runtime:check
-
-      - name: Package Linux app
-        # The repository keeps packaging rules in electron-builder.config.js
-        # rather than package.json. Keep the smoke target tied to that exact
-        # configuration and its release/<version> output directory. Native
-        # modules were already rebuilt for Electron by the install hook; skip a
-        # second rebuild so the macOS-only liquid-glass package is never probed.
-        run: pnpm exec electron-builder --config electron-builder.config.js --config.npmRebuild=false --linux --dir --publish never
-
-      - name: Smoke check packaged app
+  quality:
+    if: always()
+    needs: [lessons, regression, ui]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all selected jobs
+        env:
+          LIGHT: ${{ needs.lessons.outputs.light }}
+          LESSONS: ${{ needs.lessons.result }}
+          CORE: ${{ needs.regression.result }}
+          UI: ${{ needs.ui.result }}
         run: |
-          version=$(node -p "require('./package.json').version")
-          xvfb-run -a pnpm package:smoke -- "release/$version"
-
-      - name: Diff check
-        run: git diff --check
+          test "$LESSONS" = success
+          expected=success
+          if [ "$LIGHT" = true ]; then expected=skipped; fi
+          test "$CORE" = "$expected"
+          test "$UI" = "$expected"

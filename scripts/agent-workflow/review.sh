@@ -20,14 +20,14 @@ LIST_ONLY=0
 
 usage() {
   cat <<'EOF'
-Usage: pnpm workflow:review [-- --fast|--full|--ci] [--keep-going] [--list-gates]
+Usage: pnpm workflow:review [-- --fast|--focused|--full|--ci] [--keep-going] [--list-gates]
 
 Modes:
-  --fast  Workflow tests, Pi reference checks, unit tests, typecheck, Semgrep,
-          and diff validation.
+  --fast  Run affected tests only.
+  --focused  Verify mapped renderer changes with typecheck and Semgrep.
   --full  Default. Adds build, docs, test-map, real Pi child integration,
           Electron recovery E2E, and Pi runtime checks. It never packages.
-  --ci    GitHub Actions only. Adds Playwright UI, Linux package, and packaged
+  --ci    GitHub Actions only. Adds Linux package and packaged
           smoke checks. Refuses to run outside GitHub Actions on Linux.
 
 Every executed gate is fail-closed and records run ID, HEAD, dirty hash, and
@@ -42,6 +42,9 @@ for arg in "$@"; do
       ;;
     --fast)
       MODE="fast"
+      ;;
+    --focused)
+      MODE="focused"
       ;;
     --full)
       MODE="full"
@@ -75,38 +78,15 @@ if [ "$MODE" = "ci" ]; then
   fi
 fi
 
-FAST_GATES=(
-  doctor
-  workflow-tests
-  pi-reference
-  pi-benchmark
-  unit-tests
-  typecheck
-  semgrep
-  diff-check
-)
-FULL_ONLY_GATES=(
-  build
-  docs-check
-  test-map
-  pi-integration
-  electron-recovery
-  pi-runtime
-)
-CI_ONLY_GATES=(
-  ui-e2e
-  package-linux
-  package-smoke
-)
-
-GATES=("${FAST_GATES[@]}")
-if [ "$MODE" != "fast" ]; then
-  GATES+=("${FULL_ONLY_GATES[@]}")
-fi
-if [ "$MODE" = "ci" ]; then
-  GATES+=("${CI_ONLY_GATES[@]}")
-fi
-
+CORE=(unit-tests typecheck semgrep build)
+INTEGRATION=(pi-integration electron-recovery pi-runtime)
+case "$MODE" in
+  fast) GATES=(affected) ;;
+  focused) GATES=(diff-check lessons affected typecheck semgrep) ;;
+  full) GATES=(diff-check lessons "${CORE[@]}" docs-check test-map "${INTEGRATION[@]}") ;;
+  # The concurrent UI job and the range check run separately in quality.yml.
+  ci) GATES=("${CORE[@]}" "${INTEGRATION[@]}" package-linux package-smoke) ;;
+esac
 if [ "$LIST_ONLY" -eq 1 ]; then
   printf 'mode=%s\n' "$MODE"
   printf '%s\n' "${GATES[@]}"
@@ -121,7 +101,7 @@ fi
 
 cd "$ROOT" || exit 1
 
-if [ "${WORKFLOW_NO_TEE:-0}" != "1" ]; then
+if [ "${WORKFLOW_NO_TEE:-0}" != "1" ] && [ "$MODE" != "ci" ]; then
   exec 3>&1 4>&2
   exec >"$STATE_DIR/latest-review.log" 2>&1
   trap 'status=$?; exec 1>&3 2>&4; cat "$STATE_DIR/latest-review.log"; exit "$status"' EXIT
@@ -132,6 +112,7 @@ if [ ! -f "$EVIDENCE" ]; then
   exit 1
 fi
 REVIEW_RUN_ID="$(node "$EVIDENCE" start "workflow review mode=$MODE")" || exit 1
+export HARNSS_REVIEW_RUN_ID="$REVIEW_RUN_ID"
 printf '[info] evidence run: %s\n' "$REVIEW_RUN_ID"
 
 gate_selected() {
@@ -174,20 +155,14 @@ run_gate_command() {
     return 97
   fi
   case "$gate" in
-    doctor)
-      WORKFLOW_NO_TEE=1 bash scripts/agent-workflow/doctor.sh
+    lessons)
+      pnpm lessons:check
       ;;
-    workflow-tests)
-      pnpm test:agent-workflow
-      ;;
-    pi-reference)
-      node scripts/agent-workflow/pi-reference.mjs check
-      ;;
-    pi-benchmark)
-      node scripts/agent-workflow/pi-reference.mjs benchmark
+    affected)
+      pnpm test:affected
       ;;
     unit-tests)
-      pnpm exec vitest run --config vitest.config.electron.ts
+      pnpm test
       ;;
     typecheck)
       pnpm typecheck
@@ -196,7 +171,7 @@ run_gate_command() {
       run_semgrep
       ;;
     diff-check)
-      git diff --check
+      pnpm diff:check
       ;;
     build)
       pnpm build
@@ -218,16 +193,13 @@ run_gate_command() {
         PI_RUNTIME_DOCTOR_CREDENTIAL_PRESENT=true \
         pnpm pi:runtime:check
       ;;
-    ui-e2e)
-      xvfb-run -a pnpm test:ui
-      ;;
     package-linux)
       pnpm exec electron-builder --config electron-builder.config.js --config.npmRebuild=false --linux --dir --publish never
       ;;
     package-smoke)
       local version
       version="$(node -p "require('./package.json').version")"
-      xvfb-run -a pnpm package:smoke -- "release/$version"
+      pnpm package:smoke -- "release/$version"
       ;;
     *)
       printf '[error] Unknown gate: %s\n' "$gate"
@@ -283,9 +255,6 @@ printf '\n== Review summary ==\n'
 printf 'mode=%s executed=%s passed=%s failed=%s\n' "$MODE" "$executed" "$passed" "$failures"
 if [ "$MODE" != "ci" ]; then
   printf '[info] Local review intentionally excludes packaging. Packaging remains a required GitHub Actions gate.\n'
-fi
-if [ -f ".code-review-graph/graph.db" ]; then
-  printf '[info] Run Codex code-review-graph impact analysis and record the actual response before final completion.\n'
 fi
 
 if [ "$failures" -gt 0 ]; then

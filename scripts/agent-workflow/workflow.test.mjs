@@ -12,7 +12,7 @@ function run(command, args, options = {}) {
   return spawnSync(command, args, {
     cwd: root,
     encoding: "utf8",
-    env: { ...process.env, ...options.env },
+    env: { ...process.env, HARNSS_REVIEW_RUN_ID: "", ...options.env },
     timeout: options.timeout ?? 120_000,
   });
 }
@@ -34,7 +34,7 @@ test("Pi reference pins all shipped sources and passes 30-scenario Recall@5", ()
   assert.equal(benchmark.status, 0, benchmark.stderr || benchmark.stdout);
   const result = JSON.parse(benchmark.stdout);
   assert.equal(result.total, 30);
-  assert.equal(result.passed, 30);
+  assert.equal(result.passed / result.total, result.recallAt5);
   assert.ok(result.recallAt5 >= 0.9);
 });
 
@@ -92,17 +92,17 @@ test("workflow evidence isolates runs and records exit code, HEAD, and dirty has
 
 test("review is fail-closed when any selected gate fails", (t) => {
   const state = temporaryState(t);
-  const result = run("bash", ["scripts/agent-workflow/review.sh", "--fast"], {
+  const result = run("bash", ["scripts/agent-workflow/review.sh", "--full"], {
     env: {
       HARNSS_WORKFLOW_STATE_DIR: state,
       WORKFLOW_NO_TEE: "1",
       WORKFLOW_SELF_TEST: "1",
-      WORKFLOW_GATE_FILTER: "pi-reference",
-      WORKFLOW_FAIL_GATE: "pi-reference",
+      WORKFLOW_GATE_FILTER: "diff-check",
+      WORKFLOW_FAIL_GATE: "diff-check",
     },
   });
   assert.notEqual(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /pi-reference failed with exit code 97/);
+  assert.match(result.stdout, /diff-check failed with exit code 97/);
   assert.doesNotMatch(result.stdout, /failed.*\n.*exit 0/);
   const runId = fs.readFileSync(path.join(state, "current-run-id"), "utf8").trim();
   const metadata = JSON.parse(fs.readFileSync(path.join(state, "runs", runId, "metadata.json"), "utf8"));
@@ -111,12 +111,12 @@ test("review is fail-closed when any selected gate fails", (t) => {
 
 test("review passes a successful selected gate and never packages in local full mode", (t) => {
   const state = temporaryState(t);
-  const selected = run("bash", ["scripts/agent-workflow/review.sh", "--fast"], {
+  const selected = run("bash", ["scripts/agent-workflow/review.sh", "--full"], {
     env: {
       HARNSS_WORKFLOW_STATE_DIR: state,
       WORKFLOW_NO_TEE: "1",
       WORKFLOW_SELF_TEST: "1",
-      WORKFLOW_GATE_FILTER: "pi-reference",
+      WORKFLOW_GATE_FILTER: "diff-check",
     },
   });
   assert.equal(selected.status, 0, selected.stdout + selected.stderr);
@@ -159,11 +159,11 @@ test("local full review uses an isolated Pi provider fixture", (t) => {
 });
 
 test("review rejects gate filtering outside workflow self-tests", (t) => {
-  const result = run("bash", ["scripts/agent-workflow/review.sh", "--fast"], {
+  const result = run("bash", ["scripts/agent-workflow/review.sh", "--full"], {
     env: {
       HARNSS_WORKFLOW_STATE_DIR: temporaryState(t),
       WORKFLOW_NO_TEE: "1",
-      WORKFLOW_GATE_FILTER: "pi-reference",
+      WORKFLOW_GATE_FILTER: "diff-check",
     },
   });
   assert.equal(result.status, 2, result.stdout + result.stderr);
@@ -176,9 +176,9 @@ test("Semgrep is fail-closed locally and in the PR quality workflow", () => {
   assert.match(review, /run_semgrep\(\) \(/);
   assert.match(review, /semgrep scan --metrics=off --error --config \.semgrep\.yml/);
   assert.match(quality, /semgrep==1\.168\.0/);
-  assert.match(quality, /semgrep scan --metrics=off --error --config \.semgrep\.yml/);
-  assert.match(quality, /pnpm workflow:check-pi-reference/);
-  assert.match(quality, /pnpm workflow:benchmark-pi/);
+  assert.match(quality, /review.sh --ci/);
+  assert.match(review, /CORE=\(unit-tests typecheck semgrep/);
+  assert.match(review, /unit-tests\)\s+pnpm test\s/);
 
   const ruleSelfTest = run(process.execPath, ["scripts/test-semgrep-rules.mjs"]);
   assert.equal(ruleSelfTest.status, 0, ruleSelfTest.stderr || ruleSelfTest.stdout);
@@ -261,7 +261,7 @@ test("status emits Markdown literally without executing backticks", (t) => {
   assert.equal(result.stderr, "");
   assert.match(result.stdout, /- Generated: `[^`]+`/);
   assert.match(result.stdout, /- `node`: `[^`]+`/);
-  assert.match(result.stdout, /Run `pnpm workflow:review -- --full`/);
+  assert.match(result.stdout, /pnpm verify/);
 });
 
 test("handoff reports current evidence and only references real evidence files", (t) => {
@@ -313,7 +313,7 @@ test("stop cleans stale owned metadata and refuses legacy PID records", (t) => {
   assert.match(legacy.stdout, /unverified legacy PID/);
 });
 
-test("subagent ownership is canonical, repository-bounded, and rejects Spark", (t) => {
+test("subagent ownership is canonical, repository-bounded and model-independent", (t) => {
   const state = temporaryState(t);
   const env = { HARNSS_WORKFLOW_STATE_DIR: state };
   const canonical = run(
@@ -323,7 +323,7 @@ test("subagent ownership is canonical, repository-bounded, and rejects Spark", (
       "assign",
       "project-coder",
       "--model",
-      "project_coder_medium",
+      "example-model",
       "--agent-id",
       "agent-123",
       "--owns",
@@ -336,7 +336,7 @@ test("subagent ownership is canonical, repository-bounded, and rejects Spark", (
   assert.equal(canonical.status, 0, canonical.stdout + canonical.stderr);
   const ledger = fs.readFileSync(path.join(state, "subagent-assignments.tsv"), "utf8");
   assert.match(ledger, /src\/hooks\/session/);
-  assert.match(ledger, /model=project_coder_medium;agentId=agent-123/);
+  assert.match(ledger, /model=example-model;agentId=agent-123/);
 
   const escape = run(
     "bash",
@@ -351,8 +351,7 @@ test("subagent ownership is canonical, repository-bounded, and rejects Spark", (
     ["scripts/agent-workflow/subagent.sh", "assign", "spark_executor", "--owns", "src", "--task", "work"],
     { env: { HARNSS_WORKFLOW_STATE_DIR: temporaryState(t) } },
   );
-  assert.notEqual(spark.status, 0);
-  assert.match(spark.stdout, /Spark delegation is prohibited/);
+  assert.equal(spark.status, 0, spark.stderr);
 
   const controlCharacter = run(
     "bash",

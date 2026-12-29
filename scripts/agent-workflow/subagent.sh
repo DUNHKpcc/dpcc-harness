@@ -18,13 +18,13 @@ Usage:
   pnpm workflow:subagent -- list
 
 Examples:
-  pnpm workflow:subagent -- assign project-coder --model project_coder_medium --agent-id <id> --owns "src/hooks/session" --task "Implement scoped hook tests"
+  pnpm workflow:subagent -- assign project-coder --model <model> --agent-id <id> --owns "src/hooks/session" --task "Implement scoped hook tests"
   pnpm workflow:subagent -- assign reviewer --owns "readonly:src/hooks/session" --task "Validate hook split"
   pnpm workflow:subagent -- complete docs-researcher --summary "Found permission docs and cited paths"
 
 Use comma-separated paths for multiple owned scopes. Paths are canonicalized
 inside the repository before overlap checks. Prefix read-only scopes with
-readonly:. Spark models and names are rejected for this repository.
+readonly:.
 EOF
 }
 
@@ -261,13 +261,6 @@ case "$cmd" in
     reject_control_chars "scope" "$scope"
     reject_control_chars "model" "$model"
     reject_control_chars "agent ID" "$agent_id"
-
-    case "${agent}:${model}" in
-      *[Ss][Pp][Aa][Rr][Kk]*)
-        printf '[error] Spark delegation is prohibited for this repository.\n'
-        exit 1
-        ;;
-    esac
 
     IFS=',' read -r -a requested_paths <<<"$owns"
     normalized_paths=()

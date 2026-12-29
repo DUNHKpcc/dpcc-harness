@@ -114,6 +114,8 @@ function startRun(summary) {
 }
 
 function requireRun() {
+  const bound = process.env.HARNSS_REVIEW_RUN_ID;
+  if (bound && /^[0-9TZ-]+[a-f0-9]{8}$/.test(bound) && fs.existsSync(runPaths(bound).metadata)) return bound;
   const existing = readCurrentRunId();
   if (existing && fs.existsSync(runPaths(existing).metadata)) return existing;
   return startRun("Automatically created for workflow evidence");

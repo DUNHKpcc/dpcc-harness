@@ -33,16 +33,7 @@ record() {
 
 case "$event" in
   session-start)
-    summary="${*:-Harnss Pi-first workflow session started}"
-    run_id="$(node "$EVIDENCE" start "$summary")"
-    printf '[ok] Started workflow run %s\n' "$run_id"
-    doctor_exit=0
-    WORKFLOW_NO_TEE=1 bash scripts/agent-workflow/doctor.sh || doctor_exit=$?
-    record gate doctor "$doctor_exit" "session-start preflight"
-    if [ "$doctor_exit" -ne 0 ]; then
-      node "$EVIDENCE" finish failed "session-start preflight failed" >/dev/null || true
-    fi
-    exit "$doctor_exit"
+    exec bash scripts/agent-workflow/start.sh
     ;;
   pre-tool-use)
     [ "$#" -ge 1 ] || { usage; exit 1; }
@@ -71,7 +62,7 @@ case "$event" in
     summary="${*:-Code edits completed; verify focused and full gates}"
     record post-edit changed-files - "$summary"
     git status --short
-    printf '[info] Run pnpm workflow:review -- --fast, then --full before completion.\n'
+    printf '[info] Run pnpm verify before completion.\n'
     ;;
   subagent-stop)
     [ "$#" -ge 2 ] || { usage; exit 1; }

@@ -133,8 +133,6 @@ serena_status="$(serena_process_status "$pid")"
   printf '# Harnss Workflow Handoff\n\n'
   printf '%s\n' "- Generated: \`$timestamp\`"
   printf '%s\n' "- Recipient: \`$TO\`"
-  printf '%s\n' "- Mode: \`codex-led\`"
-  printf '%s\n' "- Edit owner: \`Codex current session\`"
   printf '%s\n' "- Repo: \`$ROOT\`"
   printf '%s\n' "- Branch: \`$branch\`"
   printf '%s\n' "- Changed files: \`$changed_count\`"
@@ -176,11 +174,8 @@ serena_status="$(serena_process_status "$pid")"
   printf '%s\n\n' "- This handoff archive: \`$archive_file\`"
 
   printf '## Handoff Instructions\n\n'
-  printf '%s\n' "1. Read this handoff first, then run \`pnpm workflow:status\`."
-  printf '%s\n' "2. Keep the workflow \`codex-led\`; Codex remains edit owner."
-  printf '%s\n' "3. Use Serena for symbol/reference lookup when available and record real tool use."
-  printf '%s\n' "4. Delegate only when user-authorized; never use Spark, and record actual agent ID/model."
-  printf '%s\n' "5. Run \`pnpm workflow:review -- --full\` before claiming completion."
+  printf '%s\n' 'Compare the current diff and HEAD with this handoff before editing.'
+  printf '%s\n' 'Read relevant lessons. Run `pnpm verify` when ready and report outstanding checks.'
 } | tee "$LATEST_HANDOFF" >"$archive_file"
 
 printf '[ok] Handoff written to %s\n' "$LATEST_HANDOFF"

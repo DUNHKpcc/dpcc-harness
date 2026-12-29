@@ -152,12 +152,6 @@ else
   printf '[ok] No duplicate Serena process started. Codex stdio MCP remains the semantic path.\n'
 fi
 
-node scripts/agent-workflow/pi-reference.mjs sync >/dev/null
-node scripts/agent-workflow/pi-reference.mjs benchmark >/dev/null
-node "$EVIDENCE" record benchmark pi-reference 0 "30-scenario Pi retrieval benchmark passed" >/dev/null
-
-printf '[ok] Workflow ready.\n'
-printf '[info] Fast checks: pnpm workflow:review -- --fast\n'
-printf '[info] Full local checks without packaging: pnpm workflow:review -- --full\n'
-printf '[info] Pi query: pnpm workflow:pi-reference -- query "<question>"\n'
+node "$EVIDENCE" finish passed "Preflight completed" >/dev/null
+printf '[ok] Workflow ready. Use pnpm test:affected and pnpm verify.\n'
 startup_succeeded=1

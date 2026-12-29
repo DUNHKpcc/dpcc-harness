@@ -79,11 +79,9 @@ NODE
   fi
   printf '%s\n\n' "- Codex semantic path: stdio MCP when configured; workflow:start does not duplicate it"
 
-  printf '## Completion Contract\n\n'
-  printf '%s\n' '- Run `pnpm workflow:review -- --fast` during iteration.'
-  printf '%s\n' '- Run `pnpm workflow:review -- --full` before claiming local completion.'
-  printf '%s\n' "- Packaging is never run by the local workflow; GitHub Actions owns package and smoke gates."
-  printf '%s\n' '- A required GitHub `quality` status remains an external branch-protection setting.'
+  printf '## Verification\n\n'
+  printf '%s\n' '- Use `pnpm test:affected` while iterating and `pnpm verify` before completion.'
+  printf '%s\n' '- CI checks the pushed range. Local pre-push checks run before direct master pushes.'
 } | tee "$STATUS_REPORT"
 
 printf '[info] Evidence report written to %s\n' "$STATUS_REPORT"

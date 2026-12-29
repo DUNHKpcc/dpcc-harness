@@ -182,38 +182,15 @@ than a renderer or protocol failure.
 **Files:**
 - Review all changed files.
 
-- [ ] **Step 1: Run the full test suite**
+- [ ] **Step 1: Run the full local checks**
 
 ```bash
-pnpm test
+pnpm verify:full
 ```
 
-Expected: 0 failed test files and 0 failed tests.
+Expected: tests, type checks, Semgrep, build and integration checks pass.
 
-- [ ] **Step 2: Run the production build**
-
-```bash
-pnpm build
-```
-
-Expected: exit code 0 with Electron and renderer bundles produced.
-
-- [ ] **Step 3: Run workflow review**
-
-```bash
-bash scripts/agent-workflow/review.sh
-```
-
-If the worktree does not contain the local workflow scripts, run the original
-repository script against this branch's changed files and report that path
-explicitly. Expected: tests pass and Semgrep reports no confirmed finding.
-
-- [ ] **Step 4: Run code-review-graph impact analysis**
-
-Call `get_review_context_tool` with `base: "master"`, `detail_level: "standard"`,
-`include_source: true`, and `max_depth: 2`. Review every reported impacted path.
-
-- [ ] **Step 5: Inspect final diff**
+- [ ] **Step 2: Inspect the catalog, IPC and test changes**
 
 ```bash
 git diff --check

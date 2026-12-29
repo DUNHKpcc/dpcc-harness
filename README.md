@@ -232,7 +232,7 @@ pnpm dev                  # 启动 Vite + Electron main watch + Electron 开发�
 
 ### 开发、经验与验证
 
-本地 `pnpm install` 自动安装项目 pre-push，保留原有 pre-commit。跳过安装脚本后可执行 `pnpm hooks:install` 补装。
+本地 `pnpm install` 只安装项目 pre-push，保留其他 Git Hook。跳过安装脚本后可执行 `pnpm hooks:install` 补装。
 Codex 与 Claude Code 通过项目 Hooks 在提问时检索，结束时检查本轮改动。首次使用时在客户端审阅项目信任与 Hooks。
 其他工具可用 [经验库](lessons/README.md) 的检索命令。每个实质任务更新一篇相关经验即可，允许分层提交。
 
@@ -240,20 +240,33 @@ Codex 与 Claude Code 通过项目 Hooks 在提问时检索，结束时检查本
 pnpm lessons:search -- "远程桌面"  # 也可用 --file 路径或 --changed
 pnpm test:affected                 # 迭代期按变更匹配，verify:fast 为别名
 pnpm lessons:check                 # 校验经验、关联路径及相对基线的正文变化
+pnpm verify:plan                   # 只看自动分级、原因和选中的测试
 pnpm verify                        # 完成前按风险选择验证范围，追加映射中的 UI 用例
 pnpm verify:full                   # 全量本地非打包回归，UI 用例单独执行
 pnpm test:ui                       # Playwright 桌面回归
 ```
 
-文档改动只需轻量检查。已映射且仅涉及界面组件或翻译的改动执行对应测试、类型检查及 Semgrep。
-涉及主进程、公共契约、运行时、构建或未知路径时，`verify` 回退全量本地回归。
+日常只需 `pnpm verify`。脚本比较改动前后的内容，混合改动按最高等级执行。
+
+| 等级 | 常见改动 | 新增或更新经验 | 验证范围 |
+| --- | --- | --- | --- |
+| L0 | 文档、普通渲染层注释或格式 | 免 | 差异、经验库格式、文档链接、测试映射 |
+| L1 | 仅翻译值、静态 JSX 文案、白名单颜色或间距、同尺寸界面图标 | 免 | L0 加对应内容检查，仍需查看实际界面 |
+| L2 | 有完整测试映射的普通组件逻辑 | 需要 | 关联单测、类型检查、Semgrep 和映射到的桌面用例 |
+| L3 | IPC、运行时、权限、依赖、构建、翻译结构或影响不明 | 需要 | 本地完整回归及关联桌面用例，CI 追加全量桌面和 Linux 打包冒烟 |
+
+[分级脚本](scripts/lessons/classify.mjs) 对翻译比较键、占位符和标记，对 TSX 和 CSS 比较语法结构。
+关键模块优先按 L3 处理。解析器不可用时保守升级。仅更新版本及发布记录的经验豁免见[经验库](lessons/README.md)。
+
 `pnpm test` 统一执行单元、契约、工作流、经验和打包脚本测试。真实 Pi 子进程由
 `pnpm test:pi-integration` 独立运行，完整回归还包括构建、Electron 恢复及隔离环境的 Pi 诊断。
-`pnpm workflow:doctor` 用于排查环境。Pi 以 [锁定版本](scripts/pi-runtime-versions.json) 为准，
-通过 `pnpm workflow:pi-reference -- query "会话恢复"` 检索，联网来源核对可按需运行 `pnpm workflow:verify-pi-upstream`。
+`pnpm run doctor` 检查本地工具、依赖及隔离环境中的 Pi 运行时。无需启动额外服务。
+Pi 以 [锁定版本](scripts/pi-runtime-versions.json) 为准。按需用 `pnpm pi:reference -- query "会话恢复"`
+检索本地源码。维护 Pi 资料时用 `pnpm test:pi-reference` 检验索引和检索准确率，
+用 `pnpm pi:reference -- verify-upstream` 联网核对来源。这两项不在日常回归中运行。
 
 维护者可直接推送 master。pre-push 检查实际提交范围，GitHub Actions 在推送后复核并对 PR 执行相同检查。
-代码改动的桌面 UI 与 Linux 回归并行执行，统一汇总为 quality。标签发布等待三平台构建、冒烟及附件检查。
+按需并行执行桌面 UI 与 Linux 回归，统一汇总为 quality。每日北京时间 03:17 和发布构建都执行全量检查。标签发布等待三平台构建、冒烟及附件检查。
 操作步骤见 [发布流程](.agents/skills/release/SKILL.md)。
 
 ### 构建安装包
@@ -272,7 +285,7 @@ pnpm dist:linux    # Linux AppImage + deb
 
 1. Fork 仓库并创建特性分支
 2. 阅读并遵循 [CLAUDE.md](CLAUDE.md)（[AGENTS.md](AGENTS.md)）与 [docs/architecture-reference.md](docs/architecture-reference.md) 中的架构、运行时与 PCC Remote 合规门槛
-3. 迭代期运行 `pnpm test:affected`，完成后更新相关经验并运行 `pnpm verify`
+3. 迭代期运行 `pnpm test:affected`，完成前按分级更新经验并运行 `pnpm verify`
 4. 按 Conventional Commits 规范分层提交并创建 Pull Request
 
 ---

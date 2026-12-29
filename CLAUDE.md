@@ -23,8 +23,8 @@ Reply in Simplified Chinese. Preserve identifiers, existing code style and unrel
 
 ## Completion
 
-- Iterate with focused tests or `pnpm test:affected`. For each substantive task, add or update a
-  related lesson with the problem, reusable decision and verification. Reuse an existing lesson when possible.
+- Iterate with focused tests or `pnpm test:affected`. Check `pnpm verify:plan` if unsure.
+  L0/L1 need no new lesson. For L2/L3, record the problem, decision and verification in a related lesson.
 - Run `pnpm verify` before completion. Report what ran, any failures and unverified behavior.
   Keep fixtures isolated from user data. Verify visible changes in the app. Distinguish simulated
   SSH, real Pi children, real hosts and published builds.

@@ -38,6 +38,6 @@ Closes #
 
 ## Verification
 
-- [ ] Updated a relevant lesson for substantive changes. Linked the affected paths and regression checks.
+- [ ] For L2/L3, updated a relevant lesson with affected paths and regression checks.
 - [ ] Ran `pnpm verify` and listed any checks that remain outstanding.
 - [ ] For native or remote changes, identified the actual platforms and distinguished fixtures from live tests.

@@ -71,5 +71,4 @@ invent effort levels; a focused test will document this behavior.
   sources.
 - Existing Codex tests retain the no-guessed-effort invariant for upstream-only
   models, including Spark.
-- Run focused tests, the full Vitest suite, production build, Semgrep workflow
-  review, and code-review-graph impact analysis.
+- Run focused tests and `pnpm verify:full`. Inspect affected catalog and IPC paths.

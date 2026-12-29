@@ -36,16 +36,8 @@ Closes #
 
 <!-- If this changes any UI, please attach before/after screenshots or a short recording. -->
 
-## Checklist
+## Verification
 
-- [ ] I've tested this on macOS (required for Electron/native features)
-- [ ] TypeScript compiles with no errors (`pnpm build`)
-- [ ] No `any` types introduced
-- [ ] Logical margins used (`ms-*`/`me-*` instead of `ml-*`/`mr-*`)
-- [ ] User-generated content containers have `wrap-break-word`
-- [ ] New shared types go in `shared/types/`, not `src/types/`
-- [ ] Large components/hooks are decomposed into sub-components/sub-hooks if needed
-- [ ] Agent-facing changes target ACP/Pi and do not add a Claude/Codex live runtime path
-- [ ] Built-in Pi remains bundled, offline-capable, PATH-independent, and lazy-started
-- [ ] Pi branding uses the official logo; legacy names appear only in migration/history UI
-- [ ] Runtime/session/MCP changes pass `pnpm test:pi-integration` and `pnpm test:electron-recovery`
+- [ ] Updated a relevant lesson for substantive changes. Linked the affected paths and regression checks.
+- [ ] Ran `pnpm verify` and listed any checks that remain outstanding.
+- [ ] For native or remote changes, identified the actual platforms and distinguished fixtures from live tests.

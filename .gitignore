@@ -13,7 +13,8 @@ docs/
 frontend/
 cli
 .idea/
-.codex/
+**/.codex/*
+!/.codex/hooks.json
 .superpowers/
 build/.icon-backup-orig/
 

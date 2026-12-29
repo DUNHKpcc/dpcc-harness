@@ -90,7 +90,7 @@ describe("release artifact configuration", () => {
     expect(qualityWorkflow).toContain("node scripts/check-test-map.mjs");
     expect(qualityWorkflow).toContain("pnpm test:ui");
     expect(qualityWorkflow).toContain("needs: [lessons, regression, ui]");
-    const review = fs.readFileSync(path.join(repoRoot, "scripts/agent-workflow/review.sh"), "utf8");
+    const review = fs.readFileSync(path.join(repoRoot, "scripts/verify/review.sh"), "utf8");
     for (const command of [
       "pnpm test",
       "pnpm typecheck",

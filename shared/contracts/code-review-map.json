@@ -379,6 +379,8 @@
       "contract": "deterministic-architecture-guards",
       "sources": [
         ".semgrep.yml",
+        "scripts/verify/affected.mjs",
+        "scripts/verify/review.sh",
         "tsconfig.shared.json",
         "tsconfig.renderer.json",
         "electron/tsconfig.json",
@@ -389,7 +391,7 @@
       ],
       "tests": [
         "scripts/test-semgrep-rules.mjs",
-        "scripts/agent-workflow/workflow.test.mjs",
+        "scripts/verify/verify.test.mjs",
         "shared/contracts/__tests__/acp-schemas.test.ts",
         "shared/contracts/__tests__/ipc-contract-parity.test.ts"
       ]

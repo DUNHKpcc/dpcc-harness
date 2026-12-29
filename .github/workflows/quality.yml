@@ -2,6 +2,8 @@ name: quality
 
 on:
   workflow_call:
+  schedule:
+    - cron: "17 19 * * *"
   pull_request:
   push:
     branches: [master]
@@ -19,7 +21,9 @@ jobs:
   lessons:
     runs-on: ubuntu-latest
     outputs:
-      light: ${{ steps.range.outputs.light }}
+      level: ${{ steps.range.outputs.level }}
+      unit: ${{ steps.range.outputs.unit }}
+      ui: ${{ steps.range.outputs.ui }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,14 +31,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22.19.0
+      - id: detect
+        run: node scripts/lessons/cli.mjs parsers
+      - name: Install only the syntax parsers for renderer changes
+        if: steps.detect.outputs.parsers == 'true'
+        run: npm install --prefix "$RUNNER_TEMP/classifier" --ignore-scripts --no-audit --no-fund --no-save typescript@5.9.3 postcss@8.5.6
       - id: range
+        env:
+          NODE_PATH: ${{ runner.temp }}/classifier/node_modules
         run: node scripts/lessons/cli.mjs ci
       - run: node scripts/check-release-docs.mjs
       - run: node scripts/check-test-map.mjs
 
   regression:
     needs: lessons
-    if: needs.lessons.outputs.light != 'true'
+    if: needs.lessons.outputs.level == 'L3' || needs.lessons.outputs.level == 'L2'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -52,12 +63,18 @@ jobs:
           "$RUNNER_TEMP/semgrep/bin/pip" install --disable-pip-version-check semgrep==1.168.0
           echo "$RUNNER_TEMP/semgrep/bin" >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile
+      - name: Selected tests, typecheck and Semgrep
+        if: needs.lessons.outputs.level == 'L2'
+        env:
+          SELECTED_TESTS: ${{ needs.lessons.outputs.unit }}
+        run: xvfb-run -a bash scripts/verify/review.sh --ci-focused
       - name: Tests, typecheck, Semgrep, build, integration and packaged smoke
-        run: xvfb-run -a bash scripts/agent-workflow/review.sh --ci
+        if: needs.lessons.outputs.level == 'L3'
+        run: xvfb-run -a bash scripts/verify/review.sh --ci
 
   ui:
     needs: lessons
-    if: needs.lessons.outputs.light != 'true'
+    if: needs.lessons.outputs.level == 'L3' || (needs.lessons.outputs.level == 'L2' && needs.lessons.outputs.ui != '[]')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -71,7 +88,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential python3 libsecret-1-dev libnotify-dev xvfb
       - run: pnpm install --frozen-lockfile
-      - run: xvfb-run -a --server-args="-screen 0 1920x1080x24" pnpm test:ui
+      - name: Selected desktop scenarios
+        if: needs.lessons.outputs.level == 'L2'
+        env:
+          SELECTED_TESTS: ${{ needs.lessons.outputs.ui }}
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" node scripts/verify/affected.mjs ci-ui
+      - if: needs.lessons.outputs.level == 'L3'
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24" pnpm test:ui
       - name: Upload Playwright diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
@@ -90,13 +113,22 @@ jobs:
     steps:
       - name: Require all selected jobs
         env:
-          LIGHT: ${{ needs.lessons.outputs.light }}
+          LEVEL: ${{ needs.lessons.outputs.level }}
+          UI_TESTS: ${{ needs.lessons.outputs.ui }}
           LESSONS: ${{ needs.lessons.result }}
           CORE: ${{ needs.regression.result }}
           UI: ${{ needs.ui.result }}
         run: |
           test "$LESSONS" = success
-          expected=success
-          if [ "$LIGHT" = true ]; then expected=skipped; fi
-          test "$CORE" = "$expected"
-          test "$UI" = "$expected"
+          case "$LEVEL" in
+            L0|L1) core=skipped; ui=skipped ;;
+            L2)
+              core=success
+              ui=success
+              if [ "$UI_TESTS" = '[]' ]; then ui=skipped; fi
+              ;;
+            L3) core=success; ui=success ;;
+            *) exit 1 ;;
+          esac
+          test "$CORE" = "$core"
+          test "$UI" = "$ui"

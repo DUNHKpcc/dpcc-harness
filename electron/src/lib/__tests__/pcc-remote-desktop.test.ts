@@ -214,12 +214,17 @@ describe("PCC Remote Visual Desktop probe & Xvfb parsers", () => {
 
   it("generates a fresh, private X11 cookie on the host and cleans up when xauth fails", () => {
     const script = buildLinuxStartXvfbScript("test", 1024, 640, "testonly");
-    const setup = script.slice(script.indexOf("umask 077"), script.indexOf("nohup Xvfb"));
-    const run = (fail: boolean) => execFileSync("sh", ["-s"], {
+    // CI may already be running Xvfb on :99. Only redirect the display probes,
+    // leaving the generated allocation, xauth and cleanup logic intact.
+    const setup = script.slice(script.indexOf("umask 077"), script.indexOf("nohup Xvfb"))
+      .replaceAll("/tmp/.X", "$PROBE_ROOT/.X");
+    const run = (fail: boolean, busy = false) => execFileSync("sh", ["-s"], {
       encoding: "utf8",
       input: `
-        TMP_DIR=$(mktemp -d)/session
-        DISP_NUM=99
+        PROBE_ROOT=$(mktemp -d) || exit 5
+        trap 'rm -rf "$PROBE_ROOT"' EXIT
+        TMP_DIR="$PROBE_ROOT/session"
+        ${busy ? 'touch "$PROBE_ROOT/.X99-lock" || exit 6' : ""}
         xauth() {
           [ "$#" -eq 3 ] && [ "$3" = "$XAUTHORITY" ] || exit 2
           cat > "$XAUTHORITY"
@@ -231,13 +236,13 @@ describe("PCC Remote Visual Desktop probe & Xvfb parsers", () => {
         )
         status=$?
         [ ! -e "$TMP_DIR" ] || exit 3
-        rmdir "$(dirname "$TMP_DIR")"
         [ "$status" -eq ${fail ? 1 : 0} ] || exit 4
       `,
     });
     const first = run(false);
     expect(first).toMatch(/^add :99 MIT-MAGIC-COOKIE-1 [0-9a-f]{32}\n$/);
     expect(run(false)).not.toEqual(first);
+    expect(run(false, true)).toMatch(/^add :98 MIT-MAGIC-COOKIE-1 [0-9a-f]{32}\n$/);
     expect(run(true)).toBe("");
   });
 

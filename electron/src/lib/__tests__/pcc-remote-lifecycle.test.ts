@@ -24,7 +24,10 @@ const request = { profileId: "fixture", runId: "test" };
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "desktop-ssh-"));
-  const fixture = path.join(__dirname, "fixtures/desktop-ssh.cjs");
+  // sshCommand is whitespace-delimited. Keep paths to the stand-in independent
+  // of the checkout location (including macOS volume names with spaces).
+  const fixture = file("desktop-ssh.cjs");
+  fs.copyFileSync(path.join(__dirname, "fixtures/desktop-ssh.cjs"), fixture);
   profile.sshCommand = [process.execPath, fixture, root].join(" ");
   vi.stubEnv("TEST_SSH_SECRET", "excluded");
   vi.stubEnv("LANG", "excluded");
